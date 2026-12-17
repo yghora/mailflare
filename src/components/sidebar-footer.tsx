@@ -5,6 +5,7 @@ import { useSidebar } from "./sidebar-state";
 import { useShortcuts } from "./shortcuts";
 import { Keyboard } from "@/components/icons";
 import { useLanguage } from "./language-provider";
+import { StorageUsageBar } from "./storage-usage-bar";
 
 export function SidebarFooter() {
 	const { t } = useLanguage();
@@ -29,25 +30,28 @@ export function SidebarFooter() {
           </kbd>
         </button>
       )}
-      <PoweredBy />
+      <StorageUsageBar />
+      <PoweredBy showStorage={false} />
     </div>
   );
 }
 
-/** The "Powered by Mailflare vX" credit, shared by the mail and Drive sidebars. */
-export function PoweredBy({ className = "px-1" }: { className?: string }) {
-	const { t } = useLanguage();
+/** Brand footer + Gmail-style storage indicator, shared by the mail, Drive and admin sidebars. */
+export function PoweredBy({ className = "px-1", showStorage = true }: { className?: string; showStorage?: boolean }) {
 	return (
-      <p className={`${className} text-[11px] text-neutral-500`}>
-        {t("navigation.poweredBy")}{" "}
-        <a
-          href={`https://cowork.inc/?ref=${typeof window !== "undefined" ? location.hostname : ""}&v=${packageJson.version}`}
-          target="_blank"
-          className="hover:underline text-neutral-500"
-          rel="noreferrer"
-        >
-          Mailflare v{packageJson.version}
-        </a>
-      </p>
+      <div className="flex flex-col gap-1">
+        {showStorage && <StorageUsageBar className={className} />}
+        <p className={`${className} text-[11px] text-neutral-500`}>
+          Overmidia Mail{" "}
+          <a
+            href="https://github.com/yghora/mailflare"
+            target="_blank"
+            className="hover:underline text-neutral-400"
+            rel="noreferrer"
+          >
+            v{packageJson.version}
+          </a>
+        </p>
+      </div>
 	);
 }

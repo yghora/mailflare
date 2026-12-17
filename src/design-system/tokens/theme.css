@@ -4,17 +4,17 @@
  * Only the tokens whose dark value is not a palette remap are redefined under `.dark`.
  */
 :root {
-	--ds-canvas-hover: #f2f6fc;
-	--ds-accent-surface: #eaf1fb;
-	--ds-primary: var(--color-blue-600);
-	--ds-primary-hover: var(--color-blue-700);
+	--ds-canvas-hover: #fdf2f2;
+	--ds-accent-surface: #fde8e9;
+	--ds-primary: #e51923;
+	--ds-primary-hover: #c5161c;
 }
 
 .dark {
-	--ds-canvas-hover: #35363a;
-	--ds-accent-surface: #383a3e;
-	--ds-primary: oklch(54.6% 0.245 262.881);
-	--ds-primary-hover: oklch(48.8% 0.243 264.376);
+	--ds-canvas-hover: #2d2021;
+	--ds-accent-surface: #3b2224;
+	--ds-primary: #e51923;
+	--ds-primary-hover: #c5161c;
 }
 
 @theme inline {
@@ -27,7 +27,7 @@
 	--color-preview-dark: #0d0d0d;
 	--color-preview-dark-side: #3b3b3b;
 	--color-preview-dark-line: #555;
-	--color-preview-accent: #2f6bd0;
+	--color-preview-accent: #e51923;
 
 	/* Surfaces */
 	--color-canvas: var(--background);
