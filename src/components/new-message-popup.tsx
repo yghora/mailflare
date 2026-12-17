@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Mail, X } from "@/components/icons";
 import { getEmailDisplayName } from "@/lib/email/address";
@@ -8,10 +8,15 @@ import { useLanguage } from "@/components/language-provider";
 import { OverMailMascotPlayer } from "@/components/mascot/overmail-mascot-player";
 import {
 	getMascotNotifierSettings,
+	isMascotTestMessageId,
+	isVipNotificationEvent,
 	playMascotSound,
 	shouldShowMascotForEvent,
 } from "@/lib/mascot-notifier";
 import type { NewMessagePopupProps } from "./new-message-popup-types";
+
+const AUTO_DISMISS_MS = 7_500;
+const WALK_OUT_EXIT_MS = 500;
 
 export function NewMessagePopup({
 	notification,
@@ -20,10 +25,62 @@ export function NewMessagePopup({
 	const { t } = useLanguage();
 	const settings = getMascotNotifierSettings();
 	const showMascot = shouldShowMascotForEvent(notification, settings);
-	const isTestPreview = notification.messageId === "__mascot_test__";
+	const isTestPreview = isMascotTestMessageId(notification.messageId);
+	const isVip = isVipNotificationEvent(notification, settings);
+
 	const [petTick, setPetTick] = useState(0);
 	const [hovered, setHovered] = useState(false);
+	const [exiting, setExiting] = useState(false);
 	const playedMessageIdRef = useRef<string | null>(null);
+	const exitTimerRef = useRef<number | null>(null);
+	const autoDismissTimerRef = useRef<number | null>(null);
+
+	const triggerSmoothExit = useCallback(() => {
+		if (exiting) return;
+		if (!showMascot) {
+			onDismiss();
+			return;
+		}
+		setExiting(true);
+		if (autoDismissTimerRef.current) {
+			window.clearTimeout(autoDismissTimerRef.current);
+			autoDismissTimerRef.current = null;
+		}
+		exitTimerRef.current = window.setTimeout(() => {
+			onDismiss();
+		}, WALK_OUT_EXIT_MS);
+	}, [exiting, showMascot, onDismiss]);
+
+	// Reset exit state when a new notification arrives
+	useEffect(() => {
+		setExiting(false);
+		setPetTick(0);
+		if (exitTimerRef.current) {
+			window.clearTimeout(exitTimerRef.current);
+			exitTimerRef.current = null;
+		}
+	}, [notification.messageId]);
+
+	// Schedule smooth walk-out auto-dismiss (~7.5s active -> 500ms run-out -> dismiss)
+	useEffect(() => {
+		if (!showMascot) return;
+		if (autoDismissTimerRef.current) window.clearTimeout(autoDismissTimerRef.current);
+		autoDismissTimerRef.current = window.setTimeout(() => {
+			triggerSmoothExit();
+		}, AUTO_DISMISS_MS);
+
+		return () => {
+			if (autoDismissTimerRef.current) window.clearTimeout(autoDismissTimerRef.current);
+		};
+	}, [notification.messageId, showMascot, triggerSmoothExit]);
+
+	// Clean up exit timer on unmount
+	useEffect(() => {
+		return () => {
+			if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current);
+			if (autoDismissTimerRef.current) window.clearTimeout(autoDismissTimerRef.current);
+		};
+	}, []);
 
 	useEffect(() => {
 		if (!showMascot) return;
@@ -44,7 +101,7 @@ export function NewMessagePopup({
 
 	if (!showMascot) {
 		return (
-			<div className="fixed right-5 bottom-5 z-[100] w-[min(380px,calc(100vw-40px))] rounded-xl border border-neutral-200 bg-white p-4 shadow-xl dark:border-neutral-800 dark:bg-neutral-900">
+			<div className="pointer-events-auto fixed right-5 bottom-5 z-[100] w-[min(380px,calc(100vw-40px))] rounded-xl border border-neutral-200 bg-white p-4 shadow-xl dark:border-neutral-800 dark:bg-neutral-900">
 				<div className="flex items-start gap-3">
 					<div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
 						<Mail className="h-5 w-5" />
@@ -77,8 +134,17 @@ export function NewMessagePopup({
 		);
 	}
 
-	const badgeText = settings.character === "cat" ? "Miau! Novo e-mail" : "Au! Novo e-mail";
-	const petTooltip = settings.character === "cat" ? "Clique para mais um miadinho!" : "Clique para mais um latidinho!";
+	const badgeText = isVip
+		? settings.character === "cat"
+			? "Miau! VIP"
+			: "Au! VIP"
+		: settings.character === "cat"
+			? "Miau! Novo e-mail"
+			: "Au! Novo e-mail";
+	const petTooltip =
+		settings.character === "cat"
+			? "Clique para mais um miadinho!"
+			: "Clique para mais um latidinho!";
 
 	const cardContent = (
 		<div className="min-w-0 flex-1">
@@ -88,7 +154,7 @@ export function NewMessagePopup({
 				</span>
 				{isTestPreview && (
 					<span className="text-[10px] font-medium text-fg-subtle">
-						Preview
+						{isVip ? "Festa VIP" : "Preview"}
 					</span>
 				)}
 			</div>
@@ -102,14 +168,18 @@ export function NewMessagePopup({
 	);
 
 	return (
-		<div className="overmail-mascot-pop-in fixed right-5 bottom-5 z-[100] flex max-w-[calc(100vw-24px)] items-end gap-2">
-			{/* Tactile Duolingo-style speech bubble card */}
-			<div className="overmail-bubble-pop relative w-[min(290px,calc(100vw-148px))] rounded-2xl border-2 border-line bg-surface p-3.5 shadow-[0_5px_0_rgba(15,23,42,0.16),0_14px_28px_rgba(15,23,42,0.24)]">
+		<div className="overmail-mascot-pop-in pointer-events-auto fixed right-5 bottom-5 z-[100] flex max-w-[calc(100vw-24px)] items-end gap-2">
+			{/* Tactile Duolingo-style speech bubble card (fades softly as mascot runs out) */}
+			<div
+				className={`overmail-bubble-pop relative w-[min(290px,calc(100vw-148px))] rounded-2xl border-2 border-line bg-surface p-3.5 shadow-[0_5px_0_rgba(15,23,42,0.16),0_14px_28px_rgba(15,23,42,0.24)] transition-all duration-300 ${
+					exiting ? "translate-y-2 opacity-0" : "opacity-100"
+				}`}
+			>
 				<div className="flex items-start gap-2">
 					{isTestPreview ? (
 						<button
 							type="button"
-							onClick={onDismiss}
+							onClick={triggerSmoothExit}
 							className="min-w-0 flex-1 text-left"
 						>
 							{cardContent}
@@ -125,7 +195,7 @@ export function NewMessagePopup({
 					)}
 					<button
 						type="button"
-						onClick={onDismiss}
+						onClick={triggerSmoothExit}
 						className="rounded-full p-1 text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg"
 					>
 						<X className="h-4 w-4" />
@@ -140,10 +210,10 @@ export function NewMessagePopup({
 				/>
 			</div>
 
-			{/* Interactive Rive-first mascot (with PNG / SVG fallback) */}
+			{/* Native Articulated SVG Mascot */}
 			<button
 				type="button"
-				onClick={() => setPetTick((prev) => prev + 1)}
+				onClick={() => !exiting && setPetTick((prev) => prev + 1)}
 				onMouseEnter={() => setHovered(true)}
 				onMouseLeave={() => setHovered(false)}
 				title={petTooltip}
@@ -152,8 +222,11 @@ export function NewMessagePopup({
 				<OverMailMascotPlayer
 					character={settings.character}
 					mode="alert"
+					isVip={isVip}
+					exiting={exiting}
 					triggerCount={petTick}
 					hovered={hovered}
+					entranceKey={notification.messageId}
 					className="h-36 w-36 drop-shadow-[0_10px_18px_rgba(15,23,42,0.22)] transition-transform duration-150 group-hover:scale-105 group-active:scale-95"
 				/>
 			</button>

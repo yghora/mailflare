@@ -82,27 +82,57 @@ export function matchesVipContact(fromAddress: string, vipContacts: string[]): b
 	});
 }
 
+export function isMascotTestMessageId(messageId: string): boolean {
+	return (
+		messageId === "__mascot_test__" ||
+		messageId.startsWith("__mascot_test_vip__") ||
+		messageId.startsWith("__mascot_test_common__")
+	);
+}
+
+export function isVipNotificationEvent(
+	event: NewMessageEvent,
+	settings: MascotNotifierSettings = getMascotNotifierSettings(),
+): boolean {
+	if (event.messageId === "__mascot_test__" || event.messageId.startsWith("__mascot_test_vip__")) {
+		return true;
+	}
+	if (event.messageId.startsWith("__mascot_test_common__")) {
+		return false;
+	}
+	return matchesVipContact(event.from, settings.vipContacts);
+}
+
 export function shouldShowMascotForEvent(
 	event: NewMessageEvent,
 	settings: MascotNotifierSettings = getMascotNotifierSettings(),
 ): boolean {
 	if (!settings.enabled) return false;
-	if (event.messageId === "__mascot_test__") return true;
+	if (isMascotTestMessageId(event.messageId)) return true;
 	if (settings.mode === "all") return true;
 	return matchesVipContact(event.from, settings.vipContacts);
 }
+
+let testNotificationSeq = 0;
 
 export function triggerMascotTestNotification(sampleFrom?: string): void {
 	if (typeof window === "undefined") return;
 	const settings = getMascotNotifierSettings();
 	const prefix = settings.character === "cat" ? "Miau!" : "Au!";
+	testNotificationSeq += 1;
+
+	// In VIP-only mode always simulate VIP; in "all" mode alternate VIP (odd) and common email (even)
+	// so the user can test both the Festa VIP and the non-repeating random common entrances!
+	const simulateVip = settings.mode === "vip" || testNotificationSeq % 2 === 1;
 	const event: NewMessageEvent = {
 		type: "new_message",
-		messageId: "__mascot_test__",
+		messageId: `${simulateVip ? "__mascot_test_vip__" : "__mascot_test_common__"}:${testNotificationSeq}`,
 		mailboxId: "preview",
-		from: sampleFrom || "vip@overmidia.com",
-		fromName: "Cliente VIP",
-		subject: `${prefix} Novo e-mail importante chegou no OverMail!`,
+		from: simulateVip ? sampleFrom || "vip@overmidia.com" : "contato@exemplo.com",
+		fromName: simulateVip ? "Cliente VIP" : "Novo Contato",
+		subject: simulateVip
+			? `${prefix} E-mail VIP importante chegou no OverMail!`
+			: `${prefix} Nova mensagem recebida no OverMail!`,
 	};
 	window.dispatchEvent(new CustomEvent<NewMessageEvent>(MASCOT_TEST_NOTIFICATION_EVENT, { detail: event }));
 }

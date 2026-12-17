@@ -29,7 +29,7 @@ export function Providers({ children, initialBranding }: { children: React.React
 			if (!detail) return;
 			setTestNotification({ ...detail });
 			if (clearTimer) window.clearTimeout(clearTimer);
-			clearTimer = window.setTimeout(() => setTestNotification(null), 8_000);
+			clearTimer = window.setTimeout(() => setTestNotification(null), 9_000);
 		}
 		window.addEventListener(MASCOT_TEST_NOTIFICATION_EVENT, onTestNotification);
 		return () => {

@@ -18,7 +18,6 @@ import {
 export function MascotNotificationSettings() {
 	const [settings, setSettings] = useState<MascotNotifierSettings>(() => getMascotNotifierSettings());
 	const [vipInput, setVipInput] = useState("");
-	const [assetSource, setAssetSource] = useState<"rive" | "png" | "svg">("png");
 	const [previewPetTick, setPreviewPetTick] = useState(0);
 	const [previewHovered, setPreviewHovered] = useState(false);
 
@@ -77,7 +76,6 @@ export function MascotNotificationSettings() {
 							triggerCount={previewPetTick}
 							hovered={previewHovered}
 							className="h-18 w-18"
-							onSourceResolved={setAssetSource}
 						/>
 					</button>
 					<div>
@@ -85,20 +83,12 @@ export function MascotNotificationSettings() {
 							<h3 className="text-sm font-semibold text-fg">
 								Mascote OverMail
 							</h3>
-							<span
-								className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-									assetSource === "rive"
-										? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-										: "bg-[#E51923]/15 text-[#E51923]"
-								}`}
-							>
-								{assetSource === "rive" ? "Rive animado" : "Pronto para Rive (.riv)"}
+							<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+								Animação ativa
 							</span>
 						</div>
 						<p className="mt-0.5 text-xs text-fg-secondary">
-							{assetSource === "rive"
-								? "Seu mascote animado aparece no canto inferior direito quando chega um novo e-mail. Clique nele para interagir!"
-								: "Aparece no canto inferior direito avisando quando chega e-mail."}
+							Seu mascote animado aparece no canto inferior direito quando chega um novo e-mail. Clique nele para interagir!
 						</p>
 					</div>
 				</div>

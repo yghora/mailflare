@@ -2,88 +2,70 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { MascotCharacter } from "@/lib/mascot-notifier";
-import { MalteseMascotSvg } from "./maltese-mascot-svg";
+import {
+	MascotSvgRig,
+	type MascotExpression,
+	type MascotState,
+} from "./mascot-svg-rig";
+
+export type MascotEntranceKind = "vip_party" | "run_in" | "jump_in" | "spin_in" | "celebrate_in";
 
 export interface OverMailMascotPlayerProps {
 	character: MascotCharacter;
 	className?: string;
 	mode?: "alert" | "preview";
+	isVip?: boolean;
+	exiting?: boolean;
 	triggerCount?: number;
 	hovered?: boolean;
-	onSourceResolved?: (source: "rive" | "png" | "svg") => void;
+	entranceKey?: string;
+	onEntranceResolved?: (kind: MascotEntranceKind) => void;
+	onSourceResolved?: (source: "svg-rig") => void;
+}
+
+const COMMON_ENTRANCES: readonly Exclude<MascotEntranceKind, "vip_party">[] = [
+	"run_in",
+	"jump_in",
+	"spin_in",
+	"celebrate_in",
+];
+
+let lastCommonEntrance: Exclude<MascotEntranceKind, "vip_party"> | null = null;
+
+function pickNonRepeatingCommonEntrance(): Exclude<MascotEntranceKind, "vip_party"> {
+	const pool = COMMON_ENTRANCES.filter((item) => item !== lastCommonEntrance);
+	const chosen = pool[Math.floor(Math.random() * pool.length)] ?? "run_in";
+	lastCommonEntrance = chosen;
+	return chosen;
 }
 
 /**
- * State Machine numeric contracts for `dog.riv` and `cat.riv` (`MascotStateMachine`):
- * - `state`: 0 = Idle, 1 = Walk/Run, 2 = Jump, 3 = Spin 360°, 4 = Celebrate
- * - `expression`: 0 = Feliz, 1 = Rindo, 2 = Piscada, 3 = Olhos Fechados, 4 = Surpreso, 5 = Corado
- */
-const RIVE_STATE = {
-	IDLE: 0,
-	WALK: 1,
-	JUMP: 2,
-	SPIN: 3,
-	CELEBRATE: 4,
-} as const;
-
-const RIVE_EXPR = {
-	HAPPY: 0,
-	LAUGH: 1,
-	WINK: 2,
-	CLOSED: 3,
-	SURPRISED: 4,
-	BLUSH: 5,
-} as const;
-
-const availabilityCache = new Map<string, boolean>();
-
-async function checkAssetExists(url: string): Promise<boolean> {
-	const cached = availabilityCache.get(url);
-	if (cached !== undefined) return cached;
-	try {
-		const res = await fetch(url, { method: "HEAD", cache: "no-cache" });
-		const ok = res.ok;
-		availabilityCache.set(url, ok);
-		return ok;
-	} catch {
-		availabilityCache.set(url, false);
-		return false;
-	}
-}
-
-interface RiveController {
-	cleanup: () => void;
-	fireTrigger: (name: string) => void;
-	setBool: (name: string, value: boolean) => void;
-	setNumber: (name: string, value: number) => void;
-	hasInput: (name: string) => boolean;
-}
-
-/**
- * Rive-first mascot player for OverMail.
- * 1. Automatically loads `/mascots/dog.riv` or `/mascots/cat.riv` using `@rive-app/canvas`
- *    bound to State Machine `MascotStateMachine` (supports both numeric `state`/`expression`
- *    inputs from our studio rigs and legacy `alert`/`pet`/`isHovered` inputs).
- * 2. Falls back cleanly to `/mascots/dog.png` or `/mascots/cat.png` (transparent PNG art)
- *    with spring bounce if the `.riv` file isn't available.
- * 3. Falls back to the built-in vector SVG if neither asset exists yet.
+ * Native Articulated React SVG Mascot Player for OverMail.
+ * - Zero Rive runtime/watermark, 0ms instant mount.
+ * - VIP emails always trigger the full Festa VIP sequence (run-in -> jump -> spin 360 -> celebrate -> idle).
+ * - Common emails randomly pick one of 4 entrances without repeating the previous one.
+ * - Supports hover wink + head tilt, click pet reaction cycle, and smooth walk-out exit.
  */
 export function OverMailMascotPlayer({
 	character,
 	className = "h-32 w-32",
 	mode = "alert",
+	isVip = false,
+	exiting = false,
 	triggerCount = 0,
 	hovered = false,
+	entranceKey = "default",
+	onEntranceResolved,
 	onSourceResolved,
 }: OverMailMascotPlayerProps) {
-	const [source, setSource] = useState<"checking" | "rive" | "png" | "svg">("checking");
-	const canvasRef = useRef<HTMLCanvasElement | null>(null);
-	const riveRef = useRef<RiveController | null>(null);
+	const [rigState, setRigState] = useState<MascotState>("idle");
+	const [expression, setExpression] = useState<MascotExpression>("happy");
+	const [facing, setFacing] = useState<"right" | "left">("right");
+	const [motionClass, setMotionClass] = useState<string>("");
+
 	const timersRef = useRef<number[]>([]);
 	const isReactingRef = useRef(false);
-
-	const rivUrl = `/mascots/${character}.riv`;
-	const pngUrl = `/mascots/${character}.png`;
+	const prevTriggerRef = useRef(triggerCount);
 
 	const clearTimers = () => {
 		for (const id of timersRef.current) {
@@ -98,211 +80,173 @@ export function OverMailMascotPlayer({
 	};
 
 	useEffect(() => {
-		let cancelled = false;
-		setSource("checking");
+		onSourceResolved?.("svg-rig");
+	}, [onSourceResolved]);
 
-		void (async () => {
-			const hasRive = await checkAssetExists(rivUrl);
-			if (cancelled) return;
-			if (hasRive) {
-				setSource("rive");
-				onSourceResolved?.("rive");
-				return;
-			}
-			const hasPng = await checkAssetExists(pngUrl);
-			if (cancelled) return;
-			const resolved = hasPng ? "png" : "svg";
-			setSource(resolved);
-			onSourceResolved?.(resolved);
-		})();
-
-		return () => {
-			cancelled = true;
-		};
-	}, [rivUrl, pngUrl, onSourceResolved]);
-
+	// Entrance choreography when alert mounts or changes message
 	useEffect(() => {
-		if (source !== "rive" || !canvasRef.current) return;
-		let disposed = false;
+		if (exiting) return;
+		clearTimers();
 
-		void (async () => {
-			try {
-				const riveModule = await import("@rive-app/canvas");
-				if (disposed || !canvasRef.current) return;
-
-				const canvas = canvasRef.current;
-				const layout = new riveModule.Layout({
-					fit: riveModule.Fit.Contain,
-					alignment: riveModule.Alignment.BottomCenter,
-				});
-
-				const handleResize = () => {
-					if (!disposed) instance.resizeDrawingSurfaceToCanvas();
-				};
-
-				const instance = new riveModule.Rive({
-					src: rivUrl,
-					canvas,
-					stateMachines: "MascotStateMachine",
-					autoBind: true,
-					layout,
-					autoplay: true,
-					onLoad: () => {
-						if (disposed) return;
-						instance.resizeDrawingSurfaceToCanvas();
-
-						const vmi = instance.viewModelInstance;
-						const getInputs = () => instance.stateMachineInputs("MascotStateMachine") ?? [];
-						const controller: RiveController = {
-							cleanup: () => {
-								window.removeEventListener("resize", handleResize);
-								instance.cleanup();
-							},
-							fireTrigger: (name: string) => {
-								const vmTrig = vmi?.trigger(name);
-								if (vmTrig) {
-									vmTrig.trigger();
-									return;
-								}
-								const target = getInputs().find((i) => i.name === name);
-								if (target && typeof target.fire === "function") target.fire();
-							},
-							setBool: (name: string, value: boolean) => {
-								const vmBool = vmi?.boolean(name);
-								if (vmBool) {
-									vmBool.value = value;
-									return;
-								}
-								const target = getInputs().find((i) => i.name === name);
-								if (target) target.value = value;
-							},
-							setNumber: (name: string, value: number) => {
-								const vmNum = vmi?.number(name);
-								if (vmNum) {
-									vmNum.value = value;
-									return;
-								}
-								const target = getInputs().find((i) => i.name === name);
-								if (target) target.value = value;
-							},
-							hasInput: (name: string) =>
-								Boolean(vmi?.number(name) || vmi?.boolean(name) || vmi?.trigger(name)) ||
-								getInputs().some((i) => i.name === name),
-						};
-
-						riveRef.current = controller;
-
-						if (mode === "alert") {
-							controller.fireTrigger("alert");
-							if (controller.hasInput("state")) {
-								isReactingRef.current = true;
-								controller.setNumber("state", RIVE_STATE.JUMP);
-								controller.setNumber("expression", RIVE_EXPR.LAUGH);
-
-								schedule(() => {
-									if (disposed) return;
-									controller.setNumber("state", RIVE_STATE.CELEBRATE);
-									controller.setNumber("expression", RIVE_EXPR.BLUSH);
-								}, 1100);
-
-								schedule(() => {
-									if (disposed) return;
-									controller.setNumber("state", RIVE_STATE.IDLE);
-									controller.setNumber("expression", RIVE_EXPR.HAPPY);
-									isReactingRef.current = false;
-								}, 2600);
-							}
-						} else if (controller.hasInput("state")) {
-							controller.setNumber("state", RIVE_STATE.IDLE);
-							controller.setNumber("expression", RIVE_EXPR.HAPPY);
-						}
-					},
-					onLoadError: () => {
-						if (!disposed) setSource("png");
-					},
-				});
-
-				window.addEventListener("resize", handleResize);
-
-				riveRef.current = {
-					cleanup: () => {
-						window.removeEventListener("resize", handleResize);
-						instance.cleanup();
-					},
-					fireTrigger: () => {},
-					setBool: () => {},
-					setNumber: () => {},
-					hasInput: () => false,
-				};
-			} catch {
-				if (!disposed) setSource("png");
-			}
-		})();
-
-		return () => {
-			disposed = true;
-			clearTimers();
+		if (mode === "preview") {
 			isReactingRef.current = false;
-			riveRef.current?.cleanup();
-			riveRef.current = null;
+			setRigState("idle");
+			setExpression(hovered ? "wink" : "happy");
+			setFacing("right");
+			setMotionClass("");
+			return;
+		}
+
+		isReactingRef.current = true;
+		const entrance: MascotEntranceKind = isVip ? "vip_party" : pickNonRepeatingCommonEntrance();
+		onEntranceResolved?.(entrance);
+
+		if (entrance === "vip_party") {
+			// FESTA VIP: Run-in from right -> Jump + Laugh -> Spin 360 + Surprised -> Celebrate + Blush -> Idle
+			setFacing("left");
+			setRigState("walk");
+			setExpression("happy");
+			setMotionClass("om-rig-slide-in-right");
+
+			schedule(() => {
+				setFacing("right");
+				setMotionClass("");
+				setRigState("jump");
+				setExpression("laugh");
+			}, 560);
+
+			schedule(() => {
+				setRigState("spin");
+				setExpression("surprised");
+			}, 1540);
+
+			schedule(() => {
+				setRigState("celebrate");
+				setExpression("blush");
+			}, 2300);
+
+			schedule(() => {
+				setRigState("idle");
+				setExpression("happy");
+				isReactingRef.current = false;
+			}, 3650);
+		} else if (entrance === "run_in") {
+			// 1) Enters trotting from right edge and brakes smiling
+			setFacing("left");
+			setRigState("walk");
+			setExpression("happy");
+			setMotionClass("om-rig-slide-in-right");
+
+			schedule(() => {
+				setFacing("right");
+				setMotionClass("");
+				setRigState("idle");
+				setExpression("happy");
+				isReactingRef.current = false;
+			}, 600);
+		} else if (entrance === "jump_in") {
+			// 2) Appears jumping + laughing
+			setFacing("right");
+			setMotionClass("");
+			setRigState("jump");
+			setExpression("laugh");
+
+			schedule(() => {
+				setRigState("idle");
+				setExpression("happy");
+				isReactingRef.current = false;
+			}, 1020);
+		} else if (entrance === "spin_in") {
+			// 3) 360° spin + wink
+			setFacing("right");
+			setMotionClass("");
+			setRigState("spin");
+			setExpression("wink");
+
+			schedule(() => {
+				setRigState("idle");
+				setExpression("wink");
+				schedule(() => {
+					setExpression("happy");
+					isReactingRef.current = false;
+				}, 550);
+			}, 780);
+		} else {
+			// 4) Quick celebration + blush
+			setFacing("right");
+			setMotionClass("");
+			setRigState("celebrate");
+			setExpression("blush");
+
+			schedule(() => {
+				setRigState("idle");
+				setExpression("happy");
+				isReactingRef.current = false;
+			}, 1220);
+		}
+
+		return () => {
+			clearTimers();
 		};
-	}, [source, rivUrl, mode]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [mode, isVip, entranceKey]);
 
-	// Pet / click choreography
+	// Exit / Auto-dismiss: walk smoothly out to the right (~500ms)
 	useEffect(() => {
-		if (source !== "rive" || triggerCount === 0) return;
-		const ctrl = riveRef.current;
-		if (!ctrl) return;
+		if (!exiting) return;
+		clearTimers();
+		isReactingRef.current = true;
+		setFacing("right");
+		setRigState("walk");
+		setExpression("happy");
+		setMotionClass("om-rig-run-out-right");
+	}, [exiting]);
 
-		ctrl.fireTrigger("pet");
-		if (!ctrl.hasInput("state")) return;
+	// Pet / click reaction cycle: Celebrate+Blush -> Jump+Laugh -> Spin+Wink
+	useEffect(() => {
+		if (exiting || triggerCount === 0 || triggerCount === prevTriggerRef.current) return;
+		prevTriggerRef.current = triggerCount;
 
 		clearTimers();
 		isReactingRef.current = true;
+		setFacing("right");
+		setMotionClass("");
 
-		const reactions = [
-			{ state: RIVE_STATE.CELEBRATE, expr: RIVE_EXPR.BLUSH, duration: 1800 },
-			{ state: RIVE_STATE.JUMP, expr: RIVE_EXPR.LAUGH, duration: 1500 },
-			{ state: RIVE_STATE.SPIN, expr: RIVE_EXPR.WINK, duration: 1600 },
+		const reactions: readonly { state: MascotState; expr: MascotExpression; duration: number }[] = [
+			{ state: "celebrate", expr: "blush", duration: 1550 },
+			{ state: "jump", expr: "laugh", duration: 1050 },
+			{ state: "spin", expr: "wink", duration: 820 },
 		];
 		const reaction = reactions[(triggerCount - 1) % reactions.length];
 
-		ctrl.setNumber("state", reaction.state);
-		ctrl.setNumber("expression", reaction.expr);
+		setRigState(reaction.state);
+		setExpression(reaction.expr);
 
 		schedule(() => {
-			ctrl.setNumber("state", RIVE_STATE.IDLE);
-			ctrl.setNumber("expression", hovered ? RIVE_EXPR.WINK : RIVE_EXPR.HAPPY);
+			setRigState("idle");
+			setExpression(hovered ? "wink" : "happy");
 			isReactingRef.current = false;
 		}, reaction.duration);
-	}, [source, triggerCount, hovered]);
+	}, [triggerCount, hovered, exiting]);
 
-	// Hover expression feedback when idle
+	// Hover wink + friendly head tilt while idle
 	useEffect(() => {
-		if (source !== "rive") return;
-		const ctrl = riveRef.current;
-		if (!ctrl) return;
-
-		ctrl.setBool("isHovered", hovered);
-		if (ctrl.hasInput("expression") && !isReactingRef.current) {
-			ctrl.setNumber("expression", hovered ? RIVE_EXPR.WINK : RIVE_EXPR.HAPPY);
+		if (exiting || isReactingRef.current) return;
+		if (rigState === "idle") {
+			setExpression(hovered ? "wink" : "happy");
 		}
-	}, [source, hovered]);
+	}, [hovered, rigState, exiting]);
 
-	if (source === "rive") {
-		return <canvas ref={canvasRef} className={`${className} block`} />;
-	}
-
-	if (source === "png") {
-		return (
-			<img
-				src={pngUrl}
-				alt={character === "cat" ? "Mascote Gatinho OverMail" : "Mascote Cachorrinha OverMail"}
-				className={`${className} overmail-dog-bounce object-contain select-none`}
-				draggable={false}
+	return (
+		<div className={`${motionClass} inline-flex items-center justify-center`}>
+			<MascotSvgRig
+				character={character}
+				state={rigState}
+				expression={expression}
+				hovered={hovered}
+				facing={facing}
+				className={className}
 			/>
-		);
-	}
-
-	return <MalteseMascotSvg className={className} barking={true} showEnvelope={true} />;
+		</div>
+	);
 }

@@ -849,7 +849,311 @@ button {
 	.overmail-eye-blink,
 	.overmail-mouth-bark,
 	.overmail-bark-wave,
-	.overmail-envelope-float {
+	.overmail-envelope-float,
+	[class*="om-rig-"] {
 		animation: none !important;
 	}
 }
+
+/* ============================================================================
+ * OverMail Native Articulated SVG Mascot Rig Animations (60 FPS Cubic Bezier)
+ * ============================================================================ */
+
+/* Idle breathing & articulation */
+@keyframes om-rig-idle-torso {
+	0%, 100% { transform: scaleX(1) scaleY(1); }
+	50% { transform: scaleX(0.99) scaleY(1.016); }
+}
+@keyframes om-rig-idle-head {
+	0%, 100% { transform: translateY(0px) rotate(-2.2deg); }
+	50% { transform: translateY(-2.2px) rotate(2.3deg); }
+}
+@keyframes om-rig-idle-ear-l {
+	0%, 100% { transform: rotate(-2.5deg); }
+	54% { transform: rotate(4deg); }
+}
+@keyframes om-rig-idle-ear-r {
+	0%, 100% { transform: rotate(2.5deg); }
+	54% { transform: rotate(-4deg); }
+}
+@keyframes om-rig-idle-tail {
+	0%, 100% { transform: rotate(-10deg); }
+	50% { transform: rotate(14deg); }
+}
+@keyframes om-rig-tongue {
+	0%, 100% { transform: rotate(-5deg); }
+	50% { transform: rotate(5deg); }
+}
+
+.om-rig-idle-torso { animation: om-rig-idle-torso 2.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-idle-head { animation: om-rig-idle-head 2.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-idle-ear-l { animation: om-rig-idle-ear-l 2.0s cubic-bezier(0.42, 0, 0.58, 1) 60ms infinite; }
+.om-rig-idle-ear-r { animation: om-rig-idle-ear-r 2.0s cubic-bezier(0.42, 0, 0.58, 1) 60ms infinite; }
+.om-rig-idle-tail { animation: om-rig-idle-tail 0.5s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-tongue { animation: om-rig-tongue 1.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+
+/* Sleep peaceful breathing & floating Zzz */
+@keyframes om-rig-sleep-torso {
+	0%, 100% { transform: scaleX(1) scaleY(1); }
+	50% { transform: scaleX(1.015) scaleY(0.985); }
+}
+@keyframes om-rig-sleep-head {
+	0%, 100% { transform: translateY(3px) rotate(4deg); }
+	50% { transform: translateY(5px) rotate(6deg); }
+}
+@keyframes om-rig-sleep-tail {
+	0%, 100% { transform: rotate(-4deg); }
+	50% { transform: rotate(4deg); }
+}
+@keyframes om-rig-zzz {
+	0% { transform: translate(0px, 12px) scale(0.75); opacity: 0; }
+	25% { opacity: 0.85; }
+	80% { opacity: 0.65; }
+	100% { transform: translate(16px, -24px) scale(1.1); opacity: 0; }
+}
+
+.om-rig-sleep-torso { animation: om-rig-sleep-torso 3.4s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-sleep-head { animation: om-rig-sleep-head 3.4s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-sleep-ear-l { transform: rotate(-10deg); }
+.om-rig-sleep-ear-r { transform: rotate(10deg); }
+.om-rig-sleep-tail { animation: om-rig-sleep-tail 3.4s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-zzz-1 { animation: om-rig-zzz 2.4s ease-out 0s infinite; }
+.om-rig-zzz-2 { animation: om-rig-zzz 2.4s ease-out 0.65s infinite; }
+.om-rig-zzz-3 { animation: om-rig-zzz 2.4s ease-out 1.3s infinite; }
+
+/* Walk_Run: 0.60s fluid quadruped diagonal trot with 5° forward lean & follow-through */
+@keyframes om-rig-walk-torso {
+	0%, 50%, 100% { transform: translateY(5px) rotate(6deg) scaleX(1.02) scaleY(0.98); }
+	25%, 75% { transform: translateY(-9px) rotate(4deg) scaleX(0.985) scaleY(1.018); }
+}
+@keyframes om-rig-walk-head {
+	0%, 50%, 100% { transform: translateY(2px) rotate(-2deg); }
+	25%, 75% { transform: translateY(-2.5px) rotate(-6.5deg); }
+}
+@keyframes om-rig-walk-ear-l {
+	0%, 50%, 100% { transform: rotate(11deg); }
+	25%, 75% { transform: rotate(-8deg); }
+}
+@keyframes om-rig-walk-ear-r {
+	0%, 50%, 100% { transform: rotate(8deg); }
+	25%, 75% { transform: rotate(-6deg); }
+}
+@keyframes om-rig-walk-tail {
+	0%, 100% { transform: rotate(16deg); }
+	50% { transform: rotate(-17deg); }
+}
+@keyframes om-rig-walk-tongue {
+	0%, 50%, 100% { transform: rotate(8deg); }
+	25%, 75% { transform: rotate(-8deg); }
+}
+
+/* Dog Walk Legs (diagonal pairs: FL+BR vs FR+BL 180° opposite) */
+@keyframes om-rig-dog-leg-fl {
+	0%, 100% { transform: translateY(0px) rotate(-10deg); }
+	25% { transform: translateY(2px) rotate(24deg); }
+	50% { transform: translateY(0px) rotate(54deg); }
+	75% { transform: translateY(-13px) rotate(16deg); }
+}
+@keyframes om-rig-dog-leg-fr {
+	0%, 100% { transform: translateY(0px) rotate(30deg); }
+	25% { transform: translateY(-13px) rotate(-5deg); }
+	50% { transform: translateY(0px) rotate(-32deg); }
+	75% { transform: translateY(2px) rotate(2deg); }
+}
+@keyframes om-rig-dog-leg-br {
+	0%, 100% { transform: translateY(0px) rotate(-25deg); }
+	25% { transform: translateY(2px) rotate(5deg); }
+	50% { transform: translateY(0px) rotate(31deg); }
+	75% { transform: translateY(-12px) rotate(-1deg); }
+}
+@keyframes om-rig-dog-leg-bl {
+	0%, 100% { transform: translateY(0px) rotate(10deg); }
+	25% { transform: translateY(-12px) rotate(-19deg); }
+	50% { transform: translateY(0px) rotate(-47deg); }
+	75% { transform: translateY(2px) rotate(-16deg); }
+}
+
+/* Cat Walk Legs (calibrated to cat profile rest poses) */
+@keyframes om-rig-cat-leg-fl {
+	0%, 100% { transform: translateY(0px) rotate(-30deg); }
+	25% { transform: translateY(2px) rotate(2deg); }
+	50% { transform: translateY(0px) rotate(32deg); }
+	75% { transform: translateY(-13px) rotate(-3deg); }
+}
+@keyframes om-rig-cat-leg-fr {
+	0%, 100% { transform: translateY(0px) rotate(49deg); }
+	25% { transform: translateY(-13px) rotate(14deg); }
+	50% { transform: translateY(0px) rotate(-13deg); }
+	75% { transform: translateY(2px) rotate(21deg); }
+}
+@keyframes om-rig-cat-leg-br {
+	0%, 100% { transform: translateY(0px) rotate(-24deg); }
+	25% { transform: translateY(2px) rotate(6deg); }
+	50% { transform: translateY(0px) rotate(31deg); }
+	75% { transform: translateY(-12px) rotate(-1deg); }
+}
+@keyframes om-rig-cat-leg-bl {
+	0%, 100% { transform: translateY(0px) rotate(25deg); }
+	25% { transform: translateY(-12px) rotate(-5deg); }
+	50% { transform: translateY(0px) rotate(-33deg); }
+	75% { transform: translateY(2px) rotate(1deg); }
+}
+
+.om-rig-walk-torso { animation: om-rig-walk-torso 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-walk-head { animation: om-rig-walk-head 0.60s cubic-bezier(0.42, 0, 0.58, 1) 34ms infinite; }
+.om-rig-walk-ear-l { animation: om-rig-walk-ear-l 0.60s cubic-bezier(0.42, 0, 0.58, 1) 52ms infinite; }
+.om-rig-walk-ear-r { animation: om-rig-walk-ear-r 0.60s cubic-bezier(0.42, 0, 0.58, 1) 52ms infinite; }
+.om-rig-walk-tail { animation: om-rig-walk-tail 0.60s cubic-bezier(0.42, 0, 0.58, 1) 52ms infinite; }
+.om-rig-walk-tongue { animation: om-rig-walk-tongue 0.60s cubic-bezier(0.42, 0, 0.58, 1) 52ms infinite; }
+.om-rig-dog-leg-fl { animation: om-rig-dog-leg-fl 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-dog-leg-fr { animation: om-rig-dog-leg-fr 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-dog-leg-br { animation: om-rig-dog-leg-br 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-dog-leg-bl { animation: om-rig-dog-leg-bl 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-cat-leg-fl { animation: om-rig-cat-leg-fl 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-cat-leg-fr { animation: om-rig-cat-leg-fr 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-cat-leg-br { animation: om-rig-cat-leg-br 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-cat-leg-bl { animation: om-rig-cat-leg-bl 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+
+/* Jump: 1.0s 4-phase dynamic arc (-8° rise -> 0° apex -> +6° fall) + gravity ears/tail + Dust_FX */
+@keyframes om-rig-jump-root {
+	0% { transform: translateY(0px) scaleX(1) scaleY(1) rotate(0deg); }
+	10%, 16% { transform: translateY(6px) scaleX(1.12) scaleY(0.88) rotate(2deg); }
+	28% { transform: translateY(-42px) scaleX(0.94) scaleY(1.08) rotate(-8deg); }
+	45% { transform: translateY(-64px) scaleX(0.99) scaleY(1.01) rotate(0deg); }
+	65% { transform: translateY(-24px) scaleX(0.98) scaleY(1.03) rotate(6deg); }
+	74% { transform: translateY(6px) scaleX(1.12) scaleY(0.88) rotate(2.5deg); }
+	87% { transform: translateY(-3px) scaleX(0.97) scaleY(1.03) rotate(-1.5deg); }
+	100% { transform: translateY(0px) scaleX(1) scaleY(1) rotate(0deg); }
+}
+@keyframes om-rig-jump-ear-l {
+	0%, 28% { transform: rotate(-16deg); }
+	48% { transform: rotate(0deg); }
+	72%, 100% { transform: rotate(16deg); }
+}
+@keyframes om-rig-jump-ear-r {
+	0%, 28% { transform: rotate(16deg); }
+	48% { transform: rotate(0deg); }
+	72%, 100% { transform: rotate(-16deg); }
+}
+@keyframes om-rig-jump-tail {
+	0%, 28% { transform: rotate(-17deg); }
+	48% { transform: rotate(0deg); }
+	72%, 100% { transform: rotate(17deg); }
+}
+@keyframes om-rig-dust-l {
+	0%, 14%, 38%, 71%, 96%, 100% { opacity: 0; transform: translateX(0px) scale(0.6); }
+	17%, 74% { opacity: 0.62; transform: translateX(-6px) scale(0.8); }
+	35%, 92% { opacity: 0; transform: translateX(-62px) scale(1.4); }
+}
+@keyframes om-rig-dust-r {
+	0%, 14%, 38%, 71%, 96%, 100% { opacity: 0; transform: translateX(0px) scale(0.6); }
+	17%, 74% { opacity: 0.62; transform: translateX(6px) scale(0.8); }
+	35%, 92% { opacity: 0; transform: translateX(62px) scale(1.4); }
+}
+
+.om-rig-jump-root { animation: om-rig-jump-root 1.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-jump-ear-l { animation: om-rig-jump-ear-l 1.0s ease-in-out infinite; }
+.om-rig-jump-ear-r { animation: om-rig-jump-ear-r 1.0s ease-in-out infinite; }
+.om-rig-jump-tail { animation: om-rig-jump-tail 1.0s ease-in-out infinite; }
+.om-rig-dust-l { animation: om-rig-dust-l 1.0s ease-out infinite; }
+.om-rig-dust-r { animation: om-rig-dust-r 1.0s ease-out infinite; }
+
+/* Spin 360°: 0.75s hop + 0.85 compression pulse + kinetic swoop */
+@keyframes om-rig-spin-hop {
+	0%, 100% { transform: translateY(0px) scaleY(1); }
+	12% { transform: translateY(4px) scaleY(0.95); }
+	50% { transform: translateY(-30px) scaleY(1.05); }
+	86% { transform: translateY(4px) scaleY(0.95); }
+}
+@keyframes om-rig-spin-compress {
+	0%, 100% { transform: scaleX(1); }
+	50% { transform: scaleX(0.85); }
+}
+@keyframes om-rig-spin-fx {
+	0%, 100% { opacity: 0.25; transform: scaleX(0.82); }
+	50% { opacity: 0.8; transform: scaleX(1.14); }
+}
+
+.om-rig-spin-hop { animation: om-rig-spin-hop 0.75s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-spin-compress { animation: om-rig-spin-compress 0.115s ease-in-out infinite; }
+.om-rig-spin-fx { animation: om-rig-spin-fx 0.38s ease-in-out infinite; }
+
+/* Celebrate: 1.0s joyful double hop + waving paws (±12°) + 3f ear bounce + fast tail */
+@keyframes om-rig-celeb-root {
+	0%, 100% { transform: translateY(0px) scaleX(1.05) scaleY(0.95) rotate(-2.5deg); }
+	25% { transform: translateY(-34px) scaleX(0.96) scaleY(1.04) rotate(0deg); }
+	50% { transform: translateY(3px) scaleX(1.05) scaleY(0.95) rotate(2.5deg); }
+	75% { transform: translateY(-32px) scaleX(0.96) scaleY(1.04) rotate(0deg); }
+}
+@keyframes om-rig-celeb-paw-l {
+	0%, 50%, 100% { transform: rotate(-12deg); }
+	25%, 75% { transform: rotate(12deg); }
+}
+@keyframes om-rig-celeb-paw-r {
+	0%, 50%, 100% { transform: rotate(12deg); }
+	25%, 75% { transform: rotate(-12deg); }
+}
+@keyframes om-rig-celeb-head {
+	0%, 50%, 100% { transform: rotate(-3.5deg); }
+	25%, 75% { transform: rotate(4deg); }
+}
+@keyframes om-rig-celeb-ear-l {
+	0%, 50%, 100% { transform: rotate(12deg); }
+	25%, 75% { transform: rotate(-10deg); }
+}
+@keyframes om-rig-celeb-ear-r {
+	0%, 50%, 100% { transform: rotate(-12deg); }
+	25%, 75% { transform: rotate(10deg); }
+}
+@keyframes om-rig-celeb-tail {
+	0%, 100% { transform: rotate(-18deg); }
+	50% { transform: rotate(19deg); }
+}
+
+.om-rig-celeb-root { animation: om-rig-celeb-root 1.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-celeb-paw-l { animation: om-rig-celeb-paw-l 1.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-celeb-paw-r { animation: om-rig-celeb-paw-r 1.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-celeb-head { animation: om-rig-celeb-head 1.0s cubic-bezier(0.42, 0, 0.58, 1) 30ms infinite; }
+.om-rig-celeb-ear-l { animation: om-rig-celeb-ear-l 1.0s cubic-bezier(0.42, 0, 0.58, 1) 52ms infinite; }
+.om-rig-celeb-ear-r { animation: om-rig-celeb-ear-r 1.0s cubic-bezier(0.42, 0, 0.58, 1) 52ms infinite; }
+.om-rig-celeb-tail { animation: om-rig-celeb-tail 0.26s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+
+/* Dynamic Ground_Shadow (shrinks to 0.55 & opacity 0.08 at jump apex!) */
+@keyframes om-rig-shadow-jump {
+	0%, 100% { transform: scale(1); opacity: 0.18; }
+	14%, 74% { transform: scale(1.1); opacity: 0.22; }
+	45% { transform: scale(0.55); opacity: 0.08; }
+}
+@keyframes om-rig-shadow-celebrate {
+	0%, 50%, 100% { transform: scale(1.04); opacity: 0.18; }
+	25%, 75% { transform: scale(0.68); opacity: 0.10; }
+}
+@keyframes om-rig-shadow-walk {
+	0%, 50%, 100% { transform: scaleX(1.04); opacity: 0.18; }
+	25%, 75% { transform: scaleX(0.92); opacity: 0.15; }
+}
+@keyframes om-rig-shadow-spin {
+	0%, 100% { transform: scale(1); opacity: 0.18; }
+	50% { transform: scale(0.7); opacity: 0.10; }
+}
+
+.om-rig-shadow-jump { animation: om-rig-shadow-jump 1.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-shadow-celebrate { animation: om-rig-shadow-celebrate 1.0s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-shadow-walk { animation: om-rig-shadow-walk 0.60s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+.om-rig-shadow-spin { animation: om-rig-shadow-spin 0.75s cubic-bezier(0.42, 0, 0.58, 1) infinite; }
+
+/* Entrance slide-in & exit run-out transitions */
+@keyframes om-rig-slide-in-right {
+	0% { transform: translateX(150px); opacity: 0.2; }
+	20% { opacity: 1; }
+	100% { transform: translateX(0px); opacity: 1; }
+}
+@keyframes om-rig-run-out-right {
+	0% { transform: translateX(0px); opacity: 1; }
+	75% { opacity: 1; }
+	100% { transform: translateX(210px); opacity: 0; }
+}
+
+.om-rig-slide-in-right { animation: om-rig-slide-in-right 560ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.om-rig-run-out-right { animation: om-rig-run-out-right 500ms cubic-bezier(0.55, 0, 0.85, 0.6) forwards; }
+
