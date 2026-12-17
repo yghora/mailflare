@@ -662,3 +662,194 @@ button {
 	.launcher-grid,
 	.launcher-box { animation: none; }
 }
+
+/* OverMail Maltese Mascot — Duolingo-inspired spring & squash-and-stretch animations */
+@keyframes overmail-mascot-pop-in {
+	0% {
+		opacity: 0;
+		transform: translateY(48px) scale(0.72);
+	}
+	60% {
+		opacity: 1;
+		transform: translateY(-6px) scale(1.04);
+	}
+	82% {
+		transform: translateY(2px) scale(0.98);
+	}
+	100% {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes overmail-bubble-pop {
+	0% {
+		opacity: 0;
+		transform: translateX(14px) scale(0.86);
+	}
+	100% {
+		opacity: 1;
+		transform: translateX(0) scale(1);
+	}
+}
+
+@keyframes overmail-dog-bounce {
+	0%, 100% {
+		transform: translateY(0) scale(1, 1);
+	}
+	12% {
+		transform: translateY(3px) scale(1.06, 0.93);
+	}
+	26% {
+		transform: translateY(-10px) scale(0.95, 1.07);
+	}
+	40% {
+		transform: translateY(2px) scale(1.05, 0.94);
+	}
+	54% {
+		transform: translateY(-8px) scale(0.96, 1.05);
+	}
+	68% {
+		transform: translateY(1px) scale(1.02, 0.98);
+	}
+}
+
+@keyframes overmail-shadow-pulse {
+	0%, 100% {
+		transform: scaleX(1);
+		opacity: 0.18;
+	}
+	26%, 54% {
+		transform: scaleX(0.78);
+		opacity: 0.09;
+	}
+}
+
+@keyframes overmail-ear-left {
+	0%, 100% { transform: rotate(0deg); }
+	24% { transform: rotate(14deg); }
+	40% { transform: rotate(-5deg); }
+	54% { transform: rotate(11deg); }
+	70% { transform: rotate(-2deg); }
+}
+
+@keyframes overmail-ear-right {
+	0%, 100% { transform: rotate(0deg); }
+	24% { transform: rotate(-14deg); }
+	40% { transform: rotate(5deg); }
+	54% { transform: rotate(-11deg); }
+	70% { transform: rotate(2deg); }
+}
+
+@keyframes overmail-tail-wag {
+	0%, 100% { transform: rotate(-14deg); }
+	50% { transform: rotate(18deg); }
+}
+
+@keyframes overmail-eye-blink {
+	0%, 44%, 50%, 92%, 100% { transform: scaleY(1); }
+	47%, 96% { transform: scaleY(0.12); }
+}
+
+@keyframes overmail-mouth-bark {
+	0%, 10%, 38%, 68%, 100% { transform: scaleY(0.72); }
+	24%, 52% { transform: scaleY(1.18); }
+}
+
+@keyframes overmail-bark-wave {
+	0%, 14%, 38%, 66%, 100% {
+		opacity: 0;
+		transform: translateX(-4px) scale(0.7);
+	}
+	24%, 52% {
+		opacity: 1;
+		transform: translateX(3px) scale(1.08);
+	}
+}
+
+@keyframes overmail-envelope-float {
+	0%, 100% {
+		transform: translateY(0) rotate(0deg);
+	}
+	50% {
+		transform: translateY(-7px) rotate(-6deg);
+	}
+}
+
+.overmail-mascot-pop-in {
+	animation: overmail-mascot-pop-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.overmail-bubble-pop {
+	animation: overmail-bubble-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) 110ms both;
+}
+
+.overmail-dog-bounce {
+	transform-box: fill-box;
+	transform-origin: center bottom;
+	animation: overmail-dog-bounce 1.8s cubic-bezier(0.34, 1.4, 0.64, 1) infinite;
+}
+
+.overmail-shadow-pulse {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: overmail-shadow-pulse 1.8s ease-in-out infinite;
+}
+
+.overmail-ear-left {
+	transform-box: fill-box;
+	transform-origin: 90% 18%;
+	animation: overmail-ear-left 1.8s ease-in-out infinite;
+}
+
+.overmail-ear-right {
+	transform-box: fill-box;
+	transform-origin: 10% 18%;
+	animation: overmail-ear-right 1.8s ease-in-out infinite;
+}
+
+.overmail-tail-wag {
+	transform-box: fill-box;
+	transform-origin: 85% 82%;
+	animation: overmail-tail-wag 0.36s ease-in-out infinite;
+}
+
+.overmail-eye-blink {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: overmail-eye-blink 4.2s ease-in-out infinite;
+}
+
+.overmail-mouth-bark {
+	transform-box: fill-box;
+	transform-origin: center top;
+	animation: overmail-mouth-bark 1.8s ease-in-out infinite;
+}
+
+.overmail-bark-wave {
+	transform-box: fill-box;
+	transform-origin: left center;
+	animation: overmail-bark-wave 1.8s ease-in-out infinite;
+}
+
+.overmail-envelope-float {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: overmail-envelope-float 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.overmail-mascot-pop-in,
+	.overmail-bubble-pop,
+	.overmail-dog-bounce,
+	.overmail-shadow-pulse,
+	.overmail-ear-left,
+	.overmail-ear-right,
+	.overmail-tail-wag,
+	.overmail-eye-blink,
+	.overmail-mouth-bark,
+	.overmail-bark-wave,
+	.overmail-envelope-float {
+		animation: none !important;
+	}
+}

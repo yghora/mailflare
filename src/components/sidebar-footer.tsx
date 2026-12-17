@@ -42,7 +42,7 @@ export function PoweredBy({ className = "px-1", showStorage = true }: { classNam
       <div className="flex flex-col gap-1">
         {showStorage && <StorageUsageBar className={className} />}
         <p className={`${className} text-[11px] text-neutral-500`}>
-          Overmidia Mail{" "}
+          OverMail{" "}
           <a
             href="https://github.com/yghora/mailflare"
             target="_blank"

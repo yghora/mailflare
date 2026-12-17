@@ -15,9 +15,28 @@ import { clearMessageDetailCache } from "@/lib/messages/detail-cache";
 import { clearCurrentUserCache } from "@/hooks/use-current-user";
 import { AUTH_SESSION_CHANGED_EVENT } from "@/lib/auth/client";
 import type { AuthSessionChangedDetail } from "@/lib/auth/client-types";
+import type { NewMessageEvent } from "@/hooks/message-realtime-types";
+import { MASCOT_TEST_NOTIFICATION_EVENT } from "@/lib/mascot-notifier";
 
 export function Providers({ children, initialBranding }: { children: React.ReactNode; initialBranding?: Branding }) {
 	const realtime = useMessagePolling();
+	const [testNotification, setTestNotification] = useState<NewMessageEvent | null>(null);
+
+	useEffect(() => {
+		let clearTimer: number | null = null;
+		function onTestNotification(event: Event) {
+			const detail = (event as CustomEvent<NewMessageEvent>).detail;
+			if (!detail) return;
+			setTestNotification({ ...detail });
+			if (clearTimer) window.clearTimeout(clearTimer);
+			clearTimer = window.setTimeout(() => setTestNotification(null), 8_000);
+		}
+		window.addEventListener(MASCOT_TEST_NOTIFICATION_EVENT, onTestNotification);
+		return () => {
+			if (clearTimer) window.clearTimeout(clearTimer);
+			window.removeEventListener(MASCOT_TEST_NOTIFICATION_EVENT, onTestNotification);
+		};
+	}, []);
 
 	const [client] = useState(
 		() =>
@@ -50,6 +69,15 @@ export function Providers({ children, initialBranding }: { children: React.React
 		return () => window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, resetUserScopedState);
 	}, [client]);
 
+	const activeNotification = testNotification ?? realtime.notification;
+	const dismissActiveNotification = () => {
+		if (testNotification) {
+			setTestNotification(null);
+		} else {
+			realtime.dismissNotification();
+		}
+	};
+
 	return (
 		<QueryClientProvider client={client}>
 			<BrandingProvider initialBranding={initialBranding}>
@@ -58,10 +86,10 @@ export function Providers({ children, initialBranding }: { children: React.React
 				<ThemeSync />
 				<ConfirmDialogHost />
 				<div role="status" aria-live="polite">
-					{realtime.notification && (
+					{activeNotification && (
 						<NewMessagePopup
-							notification={realtime.notification}
-							onDismiss={realtime.dismissNotification}
+							notification={activeNotification}
+							onDismiss={dismissActiveNotification}
 						/>
 					)}
 				</div>
