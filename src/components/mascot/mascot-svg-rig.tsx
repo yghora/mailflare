@@ -633,7 +633,7 @@ export function MascotSvgRig({
 		return (
 			<img
 				src={`/mascots/${character}.png`}
-				alt={character === "cat" ? "Mascote Gatinho OverMail" : "Mascote Cachorrinha OverMail"}
+				alt={character === "cat" ? "Mascote Gatinho Overmail" : "Mascote Cachorrinha Overmail"}
 				className={`${className} object-contain select-none`}
 				draggable={false}
 			/>
@@ -659,7 +659,7 @@ export function MascotSvgRig({
 			viewBox="0 0 500 500"
 			className={`${className} block overflow-visible select-none`}
 			role="img"
-			aria-label={character === "cat" ? "Mascote Gatinho OverMail" : "Mascote Cachorrinha OverMail"}
+			aria-label={character === "cat" ? "Mascote Gatinho Overmail" : "Mascote Cachorrinha Overmail"}
 		>
 			{/* Dynamic Ground_Shadow */}
 			<ellipse

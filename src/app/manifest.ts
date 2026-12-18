@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
 	return {
-		name: "OverMail",
-		short_name: "OverMail",
-		description: "E-mail corporativo OverMail.",
+		name: "Overmail",
+		short_name: "Overmail",
+		description: "E-mail corporativo Overmail.",
 		id: "/",
 		scope: "/",
 		start_url: "/",

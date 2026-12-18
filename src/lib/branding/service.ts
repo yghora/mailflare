@@ -5,8 +5,16 @@ import type { Branding } from "./types";
 import { getLicenseEntitlements } from "@/lib/licenses/service";
 
 export const APP_SETTINGS_ID = "default";
-export const DEFAULT_APP_NAME = "OverMail";
+export const DEFAULT_APP_NAME = "Overmail";
 export const BRANDING_ICON_KEY = "branding/app-icon";
+
+const LEGACY_APP_NAMES = new Set(["Mailflare", "OverMail", "Overmidia Mail"]);
+
+function normalizeAppName(value?: string | null): string {
+	const trimmed = value?.trim();
+	if (!trimmed || LEGACY_APP_NAMES.has(trimmed)) return DEFAULT_APP_NAME;
+	return trimmed;
+}
 
 export async function getBranding(env: CloudflareEnv): Promise<Branding> {
 	const entitlements = await getLicenseEntitlements(env);
@@ -21,7 +29,7 @@ export async function getBranding(env: CloudflareEnv): Promise<Branding> {
 			.where(eq(appSettings.id, APP_SETTINGS_ID))
 			.limit(1);
 		return {
-			appName: settings?.appName || DEFAULT_APP_NAME,
+			appName: normalizeAppName(settings?.appName),
 			hasCustomIcon: !!settings?.iconKey,
 			canCustomizeBranding: true,
 		};

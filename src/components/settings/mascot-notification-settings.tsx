@@ -81,7 +81,7 @@ export function MascotNotificationSettings() {
 					<div>
 						<div className="flex flex-wrap items-center gap-2">
 							<h3 className="text-sm font-semibold text-fg">
-								Mascote OverMail
+								Mascote Overmail
 							</h3>
 							<span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
 								Animação ativa
@@ -103,7 +103,7 @@ export function MascotNotificationSettings() {
 
 			<SettingRow
 				label="Escolher mascote"
-				description="Alterne entre a cachorrinha Maltês e o gatinho do OverMail."
+				description="Alterne entre a cachorrinha Maltês e o gatinho do Overmail."
 			>
 				<div className="inline-flex rounded-lg border border-line bg-surface-subtle p-0.5">
 					{(

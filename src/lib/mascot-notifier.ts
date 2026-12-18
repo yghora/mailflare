@@ -131,8 +131,8 @@ export function triggerMascotTestNotification(sampleFrom?: string): void {
 		from: simulateVip ? sampleFrom || "vip@overmidia.com" : "contato@exemplo.com",
 		fromName: simulateVip ? "Cliente VIP" : "Novo Contato",
 		subject: simulateVip
-			? `${prefix} E-mail VIP importante chegou no OverMail!`
-			: `${prefix} Nova mensagem recebida no OverMail!`,
+			? `${prefix} E-mail VIP importante chegou no Overmail!`
+			: `${prefix} Nova mensagem recebida no Overmail!`,
 	};
 	window.dispatchEvent(new CustomEvent<NewMessageEvent>(MASCOT_TEST_NOTIFICATION_EVENT, { detail: event }));
 }
