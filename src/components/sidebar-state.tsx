@@ -118,3 +118,13 @@ export function SidebarProvider({ children, expandedWidth = 260, mobileOverlay =
 export function useSidebar() {
 	return useContext(SidebarContext);
 }
+
+/** Forces descendants (such as the collapsed Gmail hover flyout) to render full expanded labels. */
+export function SidebarExpandedOverride({ children }: { children: React.ReactNode }) {
+	const parent = useSidebar();
+	return (
+		<SidebarContext.Provider value={{ ...parent, minimal: false }}>
+			{children}
+		</SidebarContext.Provider>
+	);
+}

@@ -1173,7 +1173,7 @@ button {
 		overflow: visible;
 	}
 	/* Calendar: keep full [☰ + Logo + Overmail] visible even when minimal is true */
-	[data-sidebar-root="true"][data-sidebar-minimal="true"][data-sidebar-mobile="false"] > .safe-area:has(> aside.md\:hidden) > div > header > div:has(img) {
+	[data-sidebar-root="true"][data-sidebar-minimal="true"][data-sidebar-mobile="false"] > .safe-area:has(> aside.md\:hidden) > div > header > div[style*="4rem"] {
 		width: auto !important;
 		min-width: max-content;
 	}
