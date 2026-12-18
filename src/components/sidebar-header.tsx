@@ -16,7 +16,7 @@ export function SidebarHeader({ href, label }: SidebarHeaderProps) {
 		<button
 			type="button"
 			onClick={toggle}
-			className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-white/10"
+			className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-600 transition-colors hover:bg-neutral-200"
 			aria-label={minimal ? t("navigation.expandMenu") : t("navigation.collapseMenu")}
 		>
 			<Menu size={20} />
@@ -29,7 +29,7 @@ export function SidebarHeader({ href, label }: SidebarHeaderProps) {
 			</Tooltip>
 			<Link href={href} className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
 				<img src={branding.iconUrl} height={32} width={32} alt="" className="h-8 w-8 shrink-0 object-contain" />
-				<span className="truncate text-lg font-semibold text-neutral-800 dark:text-neutral-100">
+				<span className="truncate text-lg font-semibold text-neutral-800">
 					{label ?? branding.appName}
 				</span>
 			</Link>
