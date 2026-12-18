@@ -81,7 +81,7 @@ export function RightAppsRail() {
 	const pathname = usePathname() ?? "";
 	const apps = useVisibleApps();
 
-	const menuApps = apps?.filter((app) => app.menu) ?? [];
+	const menuApps = apps?.filter((app) => app.menu && app.id !== "app-email") ?? [];
 
 	return (
 		<aside

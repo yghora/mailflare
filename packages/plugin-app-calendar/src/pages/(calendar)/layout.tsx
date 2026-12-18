@@ -25,6 +25,7 @@ import { CalendarMobileUpcoming } from "./calendar-mobile-upcoming";
 import { useDashboardState } from "@mailflare/plugin-sdk/host/app/(dashboard)/dashboard-state";
 import { useAssistantAvailability } from "@mailflare/plugin-sdk/host/app/(dashboard)/use-assistant-availability";
 import { RouteTitle } from "@mailflare/plugin-sdk/host/components/route-title";
+import { GmailNavRail } from "@mailflare/plugin-sdk/host/components/gmail-nav-rail";
 import { RightAppsRail } from "@mailflare/plugin-sdk/host/components/right-apps-rail";
 
 export default function CalendarLayout({ children }: { children: React.ReactNode }) {
@@ -49,11 +50,14 @@ export default function CalendarLayout({ children }: { children: React.ReactNode
             <MailSearchProvider>
               <ShortcutsProvider>
                 <RouteTitle />
-              <div className="safe-area grid h-dvh grid-cols-[minmax(0,1fr)] overflow-hidden bg-[#f6f8fc]">
+              <div className="safe-area flex h-dvh w-full overflow-hidden bg-[#f6f8fc]">
                 <SkipToContent />
+                <Suspense fallback={<div className="hidden h-full w-[68px] shrink-0 bg-surface-subtle md:block" />}>
+                  <GmailNavRail showMenuToggle={false} />
+                </Suspense>
                 <SidebarAside className="md:hidden"><CalendarMobileUpcoming /></SidebarAside>
-                <div className="flex min-h-0 min-w-0 flex-col">
-                  <header className="flex h-16 w-full shrink-0 items-center gap-3 pr-4 text-sm max-md:h-auto max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-2 max-md:pb-2 max-md:pr-2 max-md:pt-1">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                  <header className="flex h-16 w-full shrink-0 items-center gap-3 pr-4 md:pr-2 text-sm max-md:h-auto max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-2 max-md:pb-2 max-md:pr-2 max-md:pt-1">
                     <MobileMenuButton className="ml-1" />
                     <CalendarLogoBlock />
                     <div className="min-w-0 flex-1 basis-0 md:hidden" />

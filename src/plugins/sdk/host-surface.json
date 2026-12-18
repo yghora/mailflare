@@ -34,6 +34,7 @@
 	"components/contacts/contact-imported-details",
 	"components/follow-ups/follow-up-client-utils",
 	"components/follow-ups/follow-up-menu",
+	"components/gmail-nav-rail",
 	"components/header-search",
 	"components/icons",
 	"components/language-provider",

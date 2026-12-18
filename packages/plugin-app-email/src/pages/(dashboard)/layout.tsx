@@ -104,8 +104,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* 2. Right side: Fixed full-width top header + [Collapsible Folder Column | Main Content] */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Global fixed top bar (h-16): Logo + "Overmail" (never truncates) + immobile Search bar + Right controls */}
-        <header className="flex h-16 w-full shrink-0 items-center gap-3 pr-4 text-sm">
+        {/* Global fixed top bar (h-16): Logo + "Overmail" (never truncates) + compact Search bar + Right controls aligned with RightAppsRail */}
+        <header className="flex h-16 w-full shrink-0 items-center gap-3 pr-4 md:pr-2 text-sm">
           <MobileMenuButton className="ml-2" />
           <div className="hidden w-[220px] shrink-0 items-center pl-3 md:flex">
             <Link href="/inbox" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
