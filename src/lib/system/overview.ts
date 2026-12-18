@@ -9,6 +9,7 @@ import { assessRelease, rollbackWarning, takenAddresses } from "@/lib/plugins/re
 import { newestAppliedMigration, readReleases, refreshReleases, releasePlugins, SDK_VERSION } from "@/lib/plugins/releases";
 import { readUpstream, refreshUpstream, type UpstreamSnapshot } from "./upstream";
 import { checkCompatibility, isNewer, updateStatus } from "./versions";
+import type { Translator } from "@/lib/i18n/utils";
 
 async function releasesOf(plugin: (typeof catalog.available)[number], snapshot: Awaited<ReturnType<typeof readReleases>>, db: D1Database): Promise<SystemItem["releases"]> {
 	const saved = snapshot?.plugins[plugin.id];
@@ -30,10 +31,10 @@ const toItem = (checks: CheckRow[]): SystemItem["checks"] =>
  * version exists and whether the installed versions work together. Checks run now; upstream versions come from
  * the last time an admin asked (`refresh`).
  */
-export async function getSystemOverview(env: CloudflareEnv, options: { refresh?: boolean } = {}): Promise<SystemOverview> {
+export async function getSystemOverview(env: CloudflareEnv, options: { refresh?: boolean; t?: Translator } = {}): Promise<SystemOverview> {
 	const built = new Set(buildPlugins().map((plugin) => plugin.id));
 	const states = await getPluginStates(env);
-	const rows = await runChecks(await collectChecks(env));
+	const rows = await runChecks(await collectChecks(env, options.t));
 	let upstream: UpstreamSnapshot | null = null;
 	try {
 		upstream = options.refresh ? await refreshUpstream(env, catalog.available) : await readUpstream(env);

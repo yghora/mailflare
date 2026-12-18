@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_LOCALE, createTranslator, getDirection, loadMessages, resolveLocale, serializeLocaleCookie } from "@/lib/i18n/utils";
 import type { Locale, Messages } from "@/lib/i18n/types";
 import type { LanguageState } from "./language-provider-types";
@@ -20,6 +20,16 @@ type Active = { locale: Locale; messages?: Partial<Messages> };
 export function LanguageProvider({ initialLocale, initialMessages, children }: { initialLocale: Locale; initialMessages?: Partial<Messages>; children: ReactNode }) {
 	const [active, setActive] = useState<Active>({ locale: initialLocale, messages: initialMessages });
 	const latestRequest = useRef(0);
+
+	// Fallback hydrate if SSR could not read the static catalog for a non-English locale.
+	useEffect(() => {
+		if (active.locale === "en" || active.messages) return;
+		const request = ++latestRequest.current;
+		void loadMessages(active.locale).then((messages) => {
+			if (request !== latestRequest.current) return;
+			setActive((current) => (current.locale === active.locale ? { locale: current.locale, messages } : current));
+		}).catch(() => undefined);
+	}, [active.locale, active.messages]);
 
 	const setLocale = useCallback((next: Locale) => {
 		const nextLocale = resolveLocale(next);

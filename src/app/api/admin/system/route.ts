@@ -2,6 +2,7 @@ import { requireSessionUser } from "@/lib/api/auth";
 import { isPrimaryAdmin } from "@/lib/auth/admin";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getEnv } from "@/lib/cloudflare";
+import { getServerTranslator } from "@/lib/i18n/server";
 import { getSystemOverview } from "@/lib/system/overview";
 
 async function authorize(request: Request) {
@@ -16,7 +17,8 @@ async function authorize(request: Request) {
 export async function GET(request: Request) {
 	const access = await authorize(request);
 	if (access.error) return access.error;
-	return Response.json(await getSystemOverview(access.env), { headers: { "Cache-Control": "no-store" } });
+	const t = await getServerTranslator();
+	return Response.json(await getSystemOverview(access.env, { t }), { headers: { "Cache-Control": "no-store" } });
 }
 
 /** Looks up newer versions upstream (the only call that leaves the installation), then answers like GET. */
@@ -24,5 +26,6 @@ export async function POST(request: Request) {
 	const access = await authorize(request);
 	if (access.error) return access.error;
 	if (!hasValidSessionMutationOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
-	return Response.json(await getSystemOverview(access.env, { refresh: true }), { headers: { "Cache-Control": "no-store" } });
+	const t = await getServerTranslator();
+	return Response.json(await getSystemOverview(access.env, { refresh: true, t }), { headers: { "Cache-Control": "no-store" } });
 }

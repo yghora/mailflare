@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useBranding } from "@/components/branding-provider";
+import { useLanguage } from "@/components/language-provider";
 import { LanguageSelector } from "@/components/language-selector";
 import type { AuthShellProps } from "./types";
 
@@ -15,6 +16,7 @@ export function AuthShell({
 	steps,
 }: AuthShellProps) {
 	const branding = useBranding();
+	const { t } = useLanguage();
 	const [iconUrl, setIconUrl] = useState(branding.iconUrl);
 	const [iconFailed, setIconFailed] = useState(false);
 	const [brandingIconUrl, setBrandingIconUrl] = useState(branding.iconUrl);
@@ -103,7 +105,7 @@ export function AuthShell({
 							href="/forgot-password"
 							className="rounded-lg px-3 py-1.5 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
 						>
-							Ajuda
+							{t("auth.help")}
 						</Link>
 						<span className="rounded-lg px-3 py-1.5 text-[#5f6368] dark:text-[#8e918f]">
 							{branding.appName}

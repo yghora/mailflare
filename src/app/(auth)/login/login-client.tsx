@@ -205,7 +205,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		e.preventDefault();
 		const trimmed = email.trim();
 		if (!trimmed || !trimmed.includes("@")) {
-			setError("Digite um endereço de e-mail válido.");
+			setError(t("auth.invalidEmail"));
 			return;
 		}
 		setEmail(trimmed);
@@ -385,7 +385,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		);
 
 		return (
-			<AuthShell icon={Mail} title="Bem-vindo" description={emailChip}>
+			<AuthShell icon={Mail} title={t("auth.welcome")} description={emailChip}>
 				<form method="post" onSubmit={onPasswordSubmit} className="flex flex-col">
 					<input type="hidden" name="email" value={email} />
 
@@ -410,7 +410,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 							onChange={(e) => setShowPassword(e.target.checked)}
 							className="h-4 w-4 cursor-pointer rounded border-[#747775] accent-[#E51923]"
 						/>
-						<span>Mostrar senha</span>
+						<span>{t("auth.showPassword")}</span>
 					</label>
 
 					{error && (
@@ -435,7 +435,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 							disabled={loading}
 							className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-[#E51923] px-7 text-sm font-medium text-white transition-colors hover:bg-[#cf161f] active:scale-[0.98] disabled:opacity-50"
 						>
-							{loading ? t("auth.signingIn") : "Avançar"}
+							{loading ? t("auth.signingIn") : t("auth.next")}
 						</button>
 					</div>
 				</form>
@@ -447,8 +447,8 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	return (
 		<AuthShell
 			icon={Mail}
-			title={adding ? t("auth.addAnother") : "Faça login"}
-			description={adding ? t("auth.addDescription") : `Ir para o ${branding.appName}`}
+			title={adding ? t("auth.addAnother") : t("auth.loginHeading")}
+			description={adding ? t("auth.addDescription") : t("auth.continueTo", { appName: branding.appName })}
 		>
 			{adding && <AppSlot app="email-client" name="provider-picker" onExternal={setExternalAccount} />}
 
@@ -483,7 +483,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				</div>
 
 				<p className="mt-8 text-sm leading-5 text-[#444746] dark:text-[#c4c7c5]">
-					Não está no seu computador? Use uma janela privada para fazer login com segurança.
+					{t("auth.privateWindowHint")}
 				</p>
 
 				<div className="mt-10 flex flex-wrap items-center justify-end gap-3">
@@ -501,7 +501,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 						disabled={loading}
 						className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-[#E51923] px-7 text-sm font-medium text-white transition-colors hover:bg-[#cf161f] active:scale-[0.98] disabled:opacity-50"
 					>
-						Avançar
+						{t("auth.next")}
 					</button>
 				</div>
 			</form>

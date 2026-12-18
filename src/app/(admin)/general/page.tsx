@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useLanguage } from "@/components/language-provider";
+import { LanguageSelector } from "@/components/language-selector";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader, Section, SectionGroup, SettingRow } from "@/design-system";
 import type { GeneralSettings } from "./types";
@@ -114,6 +115,13 @@ export default function GeneralSettingsPage() {
 	return <div className="space-y-8">
 		<PageHeader title={t("general.title")} />
 		<SectionGroup>
+				<Section title={t("general.language")} description={t("general.languageHint")}>
+					<div className="divide-y divide-line-subtle">
+						<SettingRow label={t("general.languageLabel")} description={t("general.languageDescription")}>
+							<LanguageSelector variant="plain" />
+						</SettingRow>
+					</div>
+				</Section>
 				<Section title={t("general.attachments")} description={t("general.attachmentsDescribe")}>
 					<div className="divide-y divide-line-subtle">
 						<SettingRow label={t("general.maxAttachments")} htmlFor="attachment-limit" description={t("general.appliesToMax")}><UnitInput id="attachment-limit" unit={t("general.unitMb")} min="1" max={ceilingMb} step="1" value={maxText} onChange={(event) => setMaxText(event.target.value)} onBlur={() => persist({ outboundAttachmentMaxMb: fillEmpty(maxText, setMaxText) })} disabled={!loaded} required /></SettingRow>
