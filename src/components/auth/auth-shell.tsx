@@ -1,101 +1,116 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useBranding } from "@/components/branding-provider";
 import { LanguageSelector } from "@/components/language-selector";
 import type { AuthShellProps } from "./types";
 
 export function AuthShell({
-  icon: Icon,
-  title,
-  description,
-  children,
-  footer,
-  steps,
+	icon: Icon,
+	title,
+	description,
+	children,
+	footer,
+	steps,
 }: AuthShellProps) {
-  const branding = useBranding();
-  const [iconUrl, setIconUrl] = useState(branding.iconUrl);
-  const [iconFailed, setIconFailed] = useState(false);
-  const [brandingIconUrl, setBrandingIconUrl] = useState(branding.iconUrl);
+	const branding = useBranding();
+	const [iconUrl, setIconUrl] = useState(branding.iconUrl);
+	const [iconFailed, setIconFailed] = useState(false);
+	const [brandingIconUrl, setBrandingIconUrl] = useState(branding.iconUrl);
 
-  // Start over with the new icon whenever the branding icon changes.
-  if (brandingIconUrl !== branding.iconUrl) {
-    setBrandingIconUrl(branding.iconUrl);
-    setIconUrl(branding.iconUrl);
-    setIconFailed(false);
-  }
+	// Start over with the new icon whenever the branding icon changes.
+	if (brandingIconUrl !== branding.iconUrl) {
+		setBrandingIconUrl(branding.iconUrl);
+		setIconUrl(branding.iconUrl);
+		setIconFailed(false);
+	}
 
-  return (
-    <div className="min-h-dvh bg-[#f1f4fa] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-neutral-900 sm:px-6 sm:py-6 lg:flex lg:items-center lg:px-10 lg:py-10">
-      <main className="mx-auto grid min-h-dvh w-full max-w-4xl grid-rows-[auto_1fr] overflow-hidden bg-white sm:min-h-0 sm:grid-rows-none sm:rounded-4xl lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-        <section className="flex flex-col p-7 sm:p-10 lg:p-14">
-          <div className="flex items-center gap-2">
-            <span className="flex items-center justify-center overflow-hidden">
-              {iconFailed ? (
-                <Icon className="h-8 w-8 text-blue-600" />
-              ) : (
-                <img
-                  src={iconUrl}
-                  onError={() => {
-                    if (iconUrl !== "/icon-96.png") setIconUrl("/icon-96.png");
-                    else setIconFailed(true);
-                  }}
-                  alt=""
-                  className="h-8 w-8 object-contain"
-                />
-              )}
-            </span>
-            <span className="truncate text-md font-semibold text-neutral-800">
-              {branding.appName}
-            </span>
-          </div>
+	return (
+		<div className="flex min-h-dvh flex-col items-center justify-center bg-[#f0f4f9] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-[#1f1f1f] sm:px-6 sm:py-8 dark:bg-[#1e1f20] dark:text-[#e3e3e3]">
+			<div className="flex w-full max-w-[1040px] flex-1 flex-col justify-between sm:flex-initial">
+				<main className="flex flex-1 flex-col bg-[#ffffff] p-7 sm:min-h-[384px] sm:flex-initial sm:rounded-[28px] sm:p-9 lg:p-10 dark:bg-[#0e0e0e]">
+					{/* Brand icon row — top left, Material 3 style */}
+					<div className="flex items-center gap-2.5">
+						<span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+							{iconFailed ? (
+								<Icon className="h-9 w-9 text-[#E51923]" />
+							) : (
+								<img
+									src={iconUrl}
+									onError={() => {
+										if (iconUrl !== "/icon-96.png") setIconUrl("/icon-96.png");
+										else setIconFailed(true);
+									}}
+									alt={branding.appName}
+									className="h-10 w-10 object-contain"
+								/>
+							)}
+						</span>
+					</div>
 
-          <div className="mt-10 sm:mt-6 lg:mt-8">
-            <h1 className="max-w-md text-3xl font-medium leading-tight tracking-tight text-neutral-950 sm:text-4xl">
-              {title}
-            </h1>
-            {description && (
-              <p className="mt-5 max-w-md text-base leading-7 text-neutral-600">
-                {description}
-              </p>
-            )}
-          </div>
+					{/* Two-column body */}
+					<div className="mt-6 grid flex-1 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12">
+						<section className="flex flex-col">
+							<h1 className="text-[32px] font-normal leading-[1.2] tracking-[-0.015em] text-[#1f1f1f] sm:text-[36px] dark:text-[#e3e3e3]">
+								{title}
+							</h1>
+							{description && (
+								<div className="mt-4 max-w-md text-base leading-6 text-[#444746] dark:text-[#c4c7c5]">
+									{description}
+								</div>
+							)}
+						</section>
 
-          <div className="mt-auto hidden pt-8 lg:block">
-            <LanguageSelector variant="text" />
-          </div>
-        </section>
+						<section className="flex min-w-0 flex-col justify-between lg:pt-1">
+							{steps && (
+								<div className="mb-6 flex flex-wrap gap-2 text-xs font-medium">
+									{steps.map((step, index) => (
+										<span key={step.label} className="flex items-center gap-2">
+											<span
+												className={
+													step.active
+														? "text-[#E51923] dark:text-[#ff7b82]"
+														: "text-[#5f6368] dark:text-[#8e918f]"
+												}
+											>
+												{index + 1}. {step.label}
+											</span>
+											{index < steps.length - 1 && (
+												<span className="text-[#c4c7c5] dark:text-[#444746]">/</span>
+											)}
+										</span>
+									))}
+								</div>
+							)}
+							<div className="w-full">{children}</div>
+							{footer && (
+								<div className="mt-6 text-sm font-medium text-[#E51923] dark:text-[#ff7b82]">
+									{footer}
+								</div>
+							)}
+						</section>
+					</div>
+				</main>
 
-        <section className="flex min-w-0 flex-col justify-start px-7 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-0 sm:justify-center sm:p-10 lg:p-14">
-          {steps && (
-            <div className="mb-7 flex flex-wrap gap-2 text-xs font-semibold">
-              {steps.map((step, index) => (
-                <span key={step.label} className="flex items-center gap-2">
-                  <span
-                    className={
-                      step.active ? "text-blue-700" : "text-neutral-500"
-                    }
-                  >
-                    {index + 1} {step.label}
-                  </span>
-                  {index < steps.length - 1 && (
-                    <span className="text-neutral-300">/</span>
-                  )}
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="w-full">{children}</div>
-          {footer && (
-            <div className="mt-8 text-sm font-medium text-blue-700">
-              {footer}
-            </div>
-          )}
-          <div className="mt-auto pt-8 lg:hidden">
-            <LanguageSelector variant="text" />
-          </div>
-        </section>
-      </main>
-    </div>
-  );
+				{/* External minimal footer bar — language selector left, links right */}
+				<footer className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 text-xs text-[#444746] sm:px-3 sm:pt-4 sm:pb-0 dark:text-[#c4c7c5]">
+					<div className="[&_select]:cursor-pointer [&_select]:rounded-lg [&_select]:bg-transparent [&_select]:px-2 [&_select]:py-1.5 [&_select]:text-xs [&_select]:font-normal [&_select]:text-[#444746] hover:[&_select]:bg-black/5 dark:[&_select]:text-[#c4c7c5] dark:hover:[&_select]:bg-white/10">
+						<LanguageSelector variant="plain" />
+					</div>
+					<div className="flex items-center gap-1">
+						<Link
+							href="/forgot-password"
+							className="rounded-lg px-3 py-1.5 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+						>
+							Ajuda
+						</Link>
+						<span className="rounded-lg px-3 py-1.5 text-[#5f6368] dark:text-[#8e918f]">
+							{branding.appName}
+						</span>
+					</div>
+				</footer>
+			</div>
+		</div>
+	);
 }
