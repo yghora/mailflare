@@ -87,6 +87,9 @@ src/plugins/generated-video.ts
 # Plugins, downloaded from their own repositories by scripts/fetch-plugins.mjs
 /packages/*
 !/packages/plugin-app-email/
+!/packages/plugin-app-calendar/
+!/packages/plugin-app-drive/
+!/packages/plugin-app-calls/
 
 # The installation's own config: committed once as a starting point, then ignored so an update never replaces edits to it
 /mailflare.config.json

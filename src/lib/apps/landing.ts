@@ -1,11 +1,11 @@
-import { catalog } from "@/lib/plugins/sync";
 import { getVisibleApps } from "./availability";
 import { landingPath } from "./landing-utils";
 
-/** The landing page for one account, from the apps it can open. Falls back to the inbox when the check fails, as before. */
+/** The landing page for one account: always opens the email inbox first (skipping /launch). */
 export async function getLandingPath(env: CloudflareEnv, user: { calendarEnabled?: boolean | null; driveEnabled?: boolean | null }): Promise<string> {
 	try {
-		return landingPath(await getVisibleApps(env, user), catalog.entry);
+		const apps = (await getVisibleApps(env, user)).filter((app) => app.id !== "app-launcher");
+		return landingPath(apps, "app-email");
 	} catch {
 		return "/inbox";
 	}

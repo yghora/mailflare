@@ -19,6 +19,15 @@ export function getTooltipPosition(
 			),
 		};
 	}
+	if (placement === "left") {
+		return {
+			left: Math.max(triggerRect.left - tooltipRect.width - TOOLTIP_GAP, VIEWPORT_PADDING),
+			top: Math.min(
+				Math.max(triggerRect.top + triggerRect.height / 2 - tooltipRect.height / 2, VIEWPORT_PADDING),
+				window.innerHeight - tooltipRect.height - VIEWPORT_PADDING,
+			),
+		};
+	}
 	const centeredLeft = triggerRect.left + triggerRect.width / 2 - tooltipRect.width / 2;
 	const left = Math.min(
 		Math.max(centeredLeft, VIEWPORT_PADDING),

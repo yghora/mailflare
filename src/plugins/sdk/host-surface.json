@@ -64,6 +64,7 @@
 	"components/progressive-avatar-image",
 	"components/reorderable-list-types",
 	"components/reorderable-list-utils",
+	"components/right-apps-rail",
 	"components/route-loading-bar",
 	"components/route-loading-bar-portal",
 	"components/route-title",

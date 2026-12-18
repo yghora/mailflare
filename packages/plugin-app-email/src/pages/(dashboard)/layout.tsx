@@ -18,6 +18,7 @@ import { DnsSkippedBanner } from "../../system/components/dns-skipped-banner";
 import { LicenseIndicator } from "@mailflare/plugin-sdk/host/components/license-indicator";
 import { DashboardNav } from "../../system/components/dashboard-nav";
 import { GmailNavRail } from "../../system/components/gmail-nav-rail";
+import { RightAppsRail } from "@mailflare/plugin-sdk/host/components/right-apps-rail";
 import { SidebarExpandedOverride, SidebarProvider, useSidebar } from "@mailflare/plugin-sdk/host/components/sidebar-state";
 import { SidebarAside, MobileMenuButton } from "@mailflare/plugin-sdk/host/components/sidebar-aside";
 import { ShortcutsProvider } from "@mailflare/plugin-sdk/host/components/shortcuts";
@@ -219,6 +220,9 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               )}
             </aside>
           </div>
+
+          {/* Slim 56px Google-style right companion sidebar (all Overmail services) */}
+          <RightAppsRail />
         </div>
       </div>
 

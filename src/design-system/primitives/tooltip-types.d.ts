@@ -4,7 +4,7 @@ export type TooltipProps = {
 	label: null | string;
 	children: ReactNode;
 	className?: string;
-	placement?: "auto" | "right";
+	placement?: "auto" | "right" | "left";
 	/** Off for triggers whose only job is to show the tooltip, so a tap or click keeps it open. */
 	closeOnClick?: boolean;
 };

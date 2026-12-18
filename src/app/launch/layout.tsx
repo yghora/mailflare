@@ -1,8 +1,5 @@
-"use client";
-
 import type { ReactNode } from "react";
-import { AppLayout } from "@/plugins/app-pages";
 
-export default function Layout({ children }: { children: ReactNode }) {
-	return <AppLayout app="app-launcher" layout="layout">{children}</AppLayout>;
+export default function LaunchLayout({ children }: { children: ReactNode }) {
+	return children;
 }
