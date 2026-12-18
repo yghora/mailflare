@@ -12,7 +12,8 @@ export function SidebarResizeBoundary() {
 	const startWidth = useRef(width);
 	const resizedWidth = useRef(width);
 
-	// Hidden on phones, where the sidebar is a fixed icon rail and the handle would swallow touch scrolls.
+	// Hidden on phones and when collapsed, so the handle never sits over the fixed top-left brand header.
+	if (minimal) return null;
 	return (
 		<div className="hidden md:block">
 		<ResizeHandle

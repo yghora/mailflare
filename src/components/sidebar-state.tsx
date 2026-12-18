@@ -94,9 +94,21 @@ export function SidebarProvider({ children, expandedWidth = 260, mobileOverlay =
 		});
 	}
 
+	const effectiveMinimal = !overlay && (minimal || forcedMinimal);
+
 	return (
-		<SidebarContext.Provider value={{ minimal: !overlay && (minimal || forcedMinimal), width, userId, toggle, setWidth, setForcedMinimal, mobile: overlay, mobileOpen }}>
-			<div className="h-full" style={{ "--sidebar-width": widthReady ? `${minimal || forcedMinimal ? 72 : width}px` : `var(--persisted-sidebar-width, ${expandedWidth}px)`, "--sidebar-transition-duration": widthReady ? "200ms" : "0ms" } as React.CSSProperties}>
+		<SidebarContext.Provider value={{ minimal: effectiveMinimal, width, userId, toggle, setWidth, setForcedMinimal, mobile: overlay, mobileOpen }}>
+			<div
+				data-sidebar-root="true"
+				data-sidebar-minimal={effectiveMinimal ? "true" : "false"}
+				data-sidebar-mobile={overlay ? "true" : "false"}
+				className="h-full"
+				style={{
+					"--sidebar-width": widthReady ? `${minimal || forcedMinimal ? 72 : width}px` : `var(--persisted-sidebar-width, ${expandedWidth}px)`,
+					"--sidebar-expanded-width": widthReady ? `${width}px` : `var(--persisted-sidebar-expanded-width, ${expandedWidth}px)`,
+					"--sidebar-transition-duration": widthReady ? "200ms" : "0ms",
+				} as React.CSSProperties}
+			>
 				{children}
 			</div>
 		</SidebarContext.Provider>

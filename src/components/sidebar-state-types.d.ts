@@ -23,7 +23,7 @@ export type SidebarHeaderProps = {
 };
 
 export type SidebarScaffoldProps = {
-	header: import("react").ReactNode;
+	header?: import("react").ReactNode;
 	footer?: import("react").ReactNode;
 	children: import("react").ReactNode;
 	className?: string;

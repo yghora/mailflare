@@ -101,7 +101,7 @@ function AdminSection({ id, label, links, showDivider, minimal, searching }: { i
 
 export function AdminNav({ className, query }: { className?: string; query: string }) {
   const { t } = useLanguage();
-  const { minimal } = useSidebar();
+  const { minimal, mobile } = useSidebar();
   const user = useCurrentUser();
   const searching = query.trim() !== "";
 
@@ -114,7 +114,7 @@ export function AdminNav({ className, query }: { className?: string; query: stri
   }
 
   return (
-    <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={t("account.admin")} />} footer={<SidebarFooter />}>
+    <SidebarScaffold className={className} header={mobile ? <SidebarHeader href="/inbox" label={t("account.admin")} /> : undefined} footer={<SidebarFooter />}>
       <div className={cn("space-y-4", minimal && "space-y-2 pl-1")}>
         {sections.map((section, sectionIndex) => {
           const sectionLabel = section.labelKey ? t(section.labelKey) : undefined;

@@ -14,14 +14,17 @@ export const sidebarBootstrapScript = `(() => {
 			const keys = Object.keys(localStorage).filter((key) => key.startsWith(widthKey + ":"));
 			if (keys.length === 1) width = localStorage.getItem(keys[0]);
 		}
+		const clampedWidth = width !== null && Number.isFinite(Number(width)) ? Math.max(200, Math.min(480, Number(width))) : null;
+		if (clampedWidth !== null) document.documentElement.style.setProperty("--persisted-sidebar-expanded-width", clampedWidth + "px");
 		if (minimal === "true") document.documentElement.style.setProperty("--persisted-sidebar-width", "72px");
-		else if (width !== null && Number.isFinite(Number(width))) document.documentElement.style.setProperty("--persisted-sidebar-width", Math.max(200, Math.min(480, Number(width))) + "px");
+		else if (clampedWidth !== null) document.documentElement.style.setProperty("--persisted-sidebar-width", clampedWidth + "px");
 	} catch {}
 })();`;
 
 export function syncInitialSidebarWidth(width: number, minimal: boolean): void {
 	if (typeof document === "undefined") return;
 	document.documentElement.style.setProperty("--persisted-sidebar-width", `${minimal ? 72 : width}px`);
+	document.documentElement.style.setProperty("--persisted-sidebar-expanded-width", `${width}px`);
 }
 
 export function readInitialSidebarMinimal(): boolean {
