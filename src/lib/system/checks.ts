@@ -36,7 +36,7 @@ async function systemChecks(env: CloudflareEnv): Promise<CheckRow[]> {
 	add("system-mail", "System mail sender", "system", async () => {
 		if (await pickConfiguredSystemSender(env)) return ok("Reset mail is sent from SYSTEM_EMAIL_FROM (or a per-provider variable)");
 		if (await pickSystemSender(env)) {
-			return { status: "warning", message: "No sender is configured, so Mailflare guesses one (the first administrator's mailbox, else no-reply@)", fix: "Set SYSTEM_EMAIL_FROM to an address on a domain that sends, for example no-reply@example.com." };
+			return { status: "warning", message: "No sender is configured, so Overmail guesses one (the first administrator's mailbox, else no-reply@)", fix: "Set SYSTEM_EMAIL_FROM to an address on a domain that sends, for example no-reply@example.com." };
 		}
 		const emailOff = !(await isEmailAppOn(env));
 		return { status: "missing", message: emailOff ? "The Email app is off and SYSTEM_EMAIL_FROM is not set (or its domain cannot send), so password reset emails are not delivered" : "Nothing can send system mail, so password reset emails are not delivered", fix: emailOff ? "Set SYSTEM_EMAIL_FROM to an address on a domain that sends. With the Email app off there are no mailboxes to send from. Until then an administrator resets passwords by hand." : "Turn on sending for a domain, then set SYSTEM_EMAIL_FROM. Until then an administrator resets passwords by hand." };

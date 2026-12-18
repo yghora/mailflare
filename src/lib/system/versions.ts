@@ -12,7 +12,7 @@ type Versioned = Pick<CatalogPlugin, "id" | "name" | "version" | "mailflare" | "
  */
 export function checkCompatibility(item: Versioned, all: Versioned[], systemVersion: string, inBuild: (id: string) => boolean): Compatibility {
 	const problems: string[] = [];
-	if (item.mailflare && !satisfies(systemVersion, item.mailflare)) problems.push(`Needs Mailflare ${item.mailflare}; this is ${systemVersion}`);
+	if (item.mailflare && !satisfies(systemVersion, item.mailflare)) problems.push(`Needs Overmail ${item.mailflare}; this is ${systemVersion}`);
 	const check = (ranges: Record<string, string> | undefined, ids: string[] | undefined, soft: boolean) => {
 		for (const id of ids ?? []) {
 			const other = all.find((candidate) => candidate.id === id);
@@ -49,7 +49,7 @@ export function isNewer(candidate: string, current: string): boolean {
 export function updateStatus(item: Pick<CatalogPlugin, "id" | "version">, upstream: UpstreamItem | undefined, installed: Pick<CatalogPlugin, "id" | "name" | "version">[], systemVersion: string, upstreamSystemVersion: string | null): UpdateStatus {
 	if (!upstream || !isNewer(upstream.version, item.version)) return { available: null, after: [] };
 	const after: string[] = [];
-	if (upstream.mailflare && !satisfies(systemVersion, upstream.mailflare)) after.push(`Mailflare${upstreamSystemVersion ? ` ${upstreamSystemVersion}` : ""}`);
+	if (upstream.mailflare && !satisfies(systemVersion, upstream.mailflare)) after.push(`Overmail${upstreamSystemVersion ? ` ${upstreamSystemVersion}` : ""}`);
 	for (const [id, range] of Object.entries(upstream.requires)) {
 		const have = installed.find((candidate) => candidate.id === id);
 		if (have && !satisfies(have.version, range)) after.push(`${have.name} ${range}`);
