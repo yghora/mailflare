@@ -98,12 +98,13 @@ function MaterialField({
 }
 
 export function LoginClient({ adding = false }: { adding?: boolean }) {
-	const { t } = useLanguage();
+	const { t, locale } = useLanguage();
 	const branding = useBranding();
 	const router = useRouter();
 
 	const [step, setStep] = useState<"email" | "password">("email");
 	const [email, setEmail] = useState("");
+	const [displayName, setDisplayName] = useState<string | null>(null);
 	const [password, setPassword] = useState("");
 	const [showPassword, setShowPassword] = useState(false);
 
@@ -201,16 +202,56 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		}
 	}
 
-	function onEmailStepSubmit(e: React.FormEvent<HTMLFormElement>) {
+	async function onEmailStepSubmit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
-		const trimmed = email.trim();
+		const trimmed = email.trim().toLowerCase();
 		if (!trimmed || !trimmed.includes("@")) {
 			setError(t("auth.invalidEmail"));
 			return;
 		}
-		setEmail(trimmed);
+		setLoading(true);
 		setError(null);
-		setStep("password");
+		try {
+			const res = await fetch("/api/auth/login/check-email", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ email: trimmed }),
+			});
+			const data = (await res.json().catch(() => ({}))) as {
+				exists?: boolean;
+				disabled?: boolean;
+				displayName?: string | null;
+				code?: string;
+			};
+			if (!res.ok) {
+				if (data.code === "invalid_request") {
+					setError(t("auth.invalidEmail"));
+				} else {
+					setError(authErrorText(data.code, t, "auth.loginFailed"));
+				}
+				return;
+			}
+			if (!data.exists) {
+				setError(
+					locale === "pt-BR"
+						? `Não foi possível encontrar sua conta do ${branding.appName}. Verifique se o e-mail foi digitado corretamente.`
+						: `Couldn't find your ${branding.appName} account. Check if the email was typed correctly.`,
+				);
+				return;
+			}
+			if (data.disabled) {
+				setError(authErrorText("account_disabled", t, "auth.loginFailed"));
+				return;
+			}
+			setEmail(trimmed);
+			setDisplayName(data.displayName ?? null);
+			setError(null);
+			setStep("password");
+		} catch {
+			setError(t("auth.loginFailed"));
+		} finally {
+			setLoading(false);
+		}
 	}
 
 	async function onPasswordSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -384,8 +425,14 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			</button>
 		);
 
+		const step2Title = displayName
+			? locale === "pt-BR"
+				? `Olá, ${displayName}`
+				: `Hi, ${displayName}`
+			: t("auth.welcome");
+
 		return (
-			<AuthShell icon={Mail} title={t("auth.welcome")} description={emailChip}>
+			<AuthShell icon={Mail} title={step2Title} description={emailChip}>
 				<form method="post" onSubmit={onPasswordSubmit} className="flex flex-col">
 					<input type="hidden" name="email" value={email} />
 
@@ -459,7 +506,10 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					type="email"
 					label={t("auth.email")}
 					value={email}
-					onChange={setEmail}
+					onChange={(val) => {
+						setEmail(val);
+						if (error) setError(null);
+					}}
 					autoComplete="username webauthn"
 					autoFocus
 					hasError={!!error}
@@ -501,7 +551,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 						disabled={loading}
 						className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-[#E51923] px-7 text-sm font-medium text-white transition-colors hover:bg-[#cf161f] active:scale-[0.98] disabled:opacity-50"
 					>
-						{t("auth.next")}
+						{loading ? (locale === "pt-BR" ? "Verificando..." : "Checking...") : t("auth.next")}
 					</button>
 				</div>
 			</form>
