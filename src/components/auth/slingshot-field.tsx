@@ -459,13 +459,14 @@ export function SlingshotField({
 	const isRed = hasError || status === "error" || phase === "pulling" || phase === "launching";
 	const isGreen = status === "success";
 
+	const hasActiveCord = isGreen || isRed || focused || Math.abs(sag) > 1.5;
 	const cordColor = isGreen
 		? "#4ade80"
 		: isRed
 			? "#E51923"
 			: focused
 				? "#E51923"
-				: "rgba(142, 145, 143, 0.55)";
+				: "currentColor";
 
 	// Build unified SVG path for the rounded box + elastic bottom cord
 	const ctrlX = r + innerW * pullX;
@@ -557,25 +558,31 @@ export function SlingshotField({
 						d={fullBoxFillPath}
 						className={
 							focused
-								? "fill-black/[0.03] dark:fill-[#ffffff]/[0.055]"
-								: "fill-black/[0.02] dark:fill-[#ffffff]/[0.035]"
+								? "fill-black/[0.03] dark:fill-white/[0.05]"
+								: "fill-black/[0.02] dark:fill-white/[0.035]"
 						}
 					/>
-					{/* Top, left, right rounded border */}
+					{/* Top, left, right rounded border — matches E-mail field 1:1 */}
 					<path
 						d={framePath}
 						fill="none"
-						stroke={focused ? "rgba(142, 145, 143, 0.72)" : "rgba(142, 145, 143, 0.38)"}
-						strokeWidth={1.35}
+						stroke="currentColor"
+						strokeWidth={1}
+						className={
+							focused
+								? "text-black/[0.28] dark:text-white/[0.28]"
+								: "text-black/[0.15] dark:text-white/[0.14]"
+						}
 					/>
-					{/* Elastic bottom cord */}
+					{/* Elastic bottom cord — identical to border at rest, vivid on focus/pull */}
 					<path
 						d={bottomCordPath}
 						fill="none"
 						stroke={cordColor}
-						strokeWidth={focused || isRed || isGreen || Math.abs(sag) > 1.5 ? 2.4 : 1.5}
+						strokeWidth={hasActiveCord ? 2.2 : 1}
 						strokeLinecap="round"
 						strokeLinejoin="round"
+						className={hasActiveCord ? undefined : "text-black/[0.15] dark:text-white/[0.14]"}
 					/>
 				</svg>
 

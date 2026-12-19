@@ -90,10 +90,10 @@ function CleanField({
 				required={required}
 				aria-invalid={hasError ? true : undefined}
 				aria-describedby={hasError ? errorId : undefined}
-				className={`h-[56px] w-full rounded-[12px] border bg-black/[0.02] px-4 text-base text-[#1f1f1f] outline-none transition-colors placeholder:text-[#8e918f]/70 dark:bg-white/[0.035] dark:text-[#f3f4f6] ${
+				className={`h-[56px] w-full rounded-[12px] border bg-black/[0.02] px-4 text-base text-[#1f1f1f] outline-none transition-colors placeholder:text-[#8e918f]/65 dark:bg-white/[0.035] dark:text-[#f3f4f6] ${
 					hasError
 						? "border-[#E51923] focus:border-[#E51923]"
-						: "border-[#8e918f]/40 hover:border-[#8e918f]/70 focus:border-[#E51923] dark:border-white/[0.14] dark:hover:border-white/[0.26] dark:focus:border-[#E51923]"
+						: "border-black/[0.15] hover:border-black/[0.25] focus:border-[#E51923]/80 dark:border-white/[0.14] dark:hover:border-white/[0.24] dark:focus:border-[#E51923]/85"
 				}`}
 			/>
 		</div>
