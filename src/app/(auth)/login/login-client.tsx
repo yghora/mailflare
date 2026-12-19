@@ -107,7 +107,6 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const [email, setEmail] = useState("");
 	const [displayName, setDisplayName] = useState<string | null>(null);
 	const [password, setPassword] = useState("");
-	const [showPassword, setShowPassword] = useState(false);
 
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
@@ -283,7 +282,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				return;
 			}
 			setLoginSucceeded(true);
-			window.setTimeout(() => finish(data.redirect), 680);
+			window.setTimeout(() => finish(data.redirect), 1420);
 		} catch (err) {
 			setError(
 				err instanceof DOMException && err.name === "TimeoutError"
@@ -444,6 +443,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			<AuthShell icon={Mail} title={step2Title} description={emailChip}>
 				<SlingshotSuccessOverlay
 					open={loginSucceeded}
+					dotCount={password.length}
 					label={locale === "pt-BR" ? `Entrando no ${branding.appName}...` : `Opening ${branding.appName}...`}
 				/>
 				<form method="post" onSubmit={onPasswordSubmit} className="flex flex-col">
@@ -452,7 +452,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					<SlingshotField
 						id="password"
 						name="password"
-						type={showPassword ? "text" : "password"}
+						type="password"
 						label={t("auth.password")}
 						value={password}
 						onChange={(val) => {
@@ -465,22 +465,13 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 						errorId="login-error"
 						rejectTrigger={passwordRejectTrigger}
 						clearOnLaunch
+						showPasswordToggle
 						status={loginSucceeded ? "success" : loading ? "checking" : error ? "error" : "idle"}
 						required
 					/>
 
-					<label className="mt-3 inline-flex w-fit cursor-pointer items-center gap-3 select-none text-sm text-[#1f1f1f] dark:text-[#e3e3e3]">
-						<input
-							type="checkbox"
-							checked={showPassword}
-							onChange={(e) => setShowPassword(e.target.checked)}
-							className="h-4 w-4 cursor-pointer rounded border-[#747775] accent-[#E51923]"
-						/>
-						<span>{t("auth.showPassword")}</span>
-					</label>
-
 					{error && (
-						<p id="login-error" role="alert" className="mt-3 text-xs font-medium text-[#b3261e] dark:text-[#f2b8b5]">
+						<p id="login-error" role="alert" className="mt-5 text-xs font-medium text-[#b3261e] dark:text-[#f2b8b5]">
 							{error}
 						</p>
 					)}
