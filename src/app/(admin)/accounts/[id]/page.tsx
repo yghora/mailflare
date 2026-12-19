@@ -140,6 +140,22 @@ export default function AccountDetailsPage() {
 							: (locale === "pt-BR" ? "Ao atingir 100%, novos uploads no Drive e envios com anexo são bloqueados, mantendo o recebimento de e-mails com alerta." : "At 100%, Drive uploads and outbound attachments are blocked while inbound email keeps arriving with a warning.")}
 					</p>
 				</div>
+				<div className="space-y-2">
+					<Label htmlFor="account-reset-email">{locale === "pt-BR" ? "E-mail de recuperação (opcional)" : "Recovery email (optional)"}</Label>
+					<Input
+						id="account-reset-email"
+						type="email"
+						value={account.resetEmail ?? ""}
+						disabled={!account.editable}
+						onChange={(event) => setAccount({ ...account, resetEmail: event.target.value || null })}
+						placeholder="pessoal@gmail.com"
+					/>
+					<p className="text-xs leading-5 text-neutral-500">
+						{locale === "pt-BR"
+							? "Endereço externo que recebe o link de 'Esqueci a senha' caso o cliente perca o acesso."
+							: "External address that receives password reset links if the user loses access."}
+					</p>
+				</div>
 				{account.canForwardEmail && <div className="space-y-2">
 					<Label htmlFor="forwarding-email">{t("account.forwardingOptional")}</Label>
 					<Input

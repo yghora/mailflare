@@ -11,6 +11,7 @@ export type ManagedAccount = {
 	calendarEnabled: boolean;
 	driveEnabled: boolean;
 	storageQuotaBytes?: number | null;
+	resetEmail?: string | null;
 	forwardingEmail: string | null;
 	canForwardEmail: boolean;
 	hasAvatar: boolean;

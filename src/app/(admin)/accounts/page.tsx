@@ -37,6 +37,7 @@ export default function AccountsPage() {
 	const [domainId, setDomainId] = useState("");
 	const [role, setRole] = useState<"admin" | "user">("user");
 	const [storageQuotaBytes, setStorageQuotaBytes] = useState<number>(DEFAULT_CLIENT_STORAGE_QUOTA_BYTES);
+	const [resetEmail, setResetEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [useAllDomains, setUseAllDomains] = useState(false);
 	const [aliases, setAliases] = useState<AccountAliasDraft[]>([]);
@@ -80,12 +81,13 @@ export default function AccountsPage() {
 			const response = await authFetch("/api/accounts", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ username, domainId, password, role, storageQuotaBytes, useAllDomains, aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })) }),
+				body: JSON.stringify({ username, domainId, password, role, storageQuotaBytes, resetEmail: resetEmail.trim() || null, useAllDomains, aliases: aliases.map(({ domainId, localPart }) => ({ domainId, localPart })) }),
 			});
 			const data = (await response.json()) as AccountResponse;
 			if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : t("accounts.checkDetails"));
 			setUsername("");
 			setPassword("");
+			setResetEmail("");
 			setRole("user");
 			setStorageQuotaBytes(DEFAULT_CLIENT_STORAGE_QUOTA_BYTES);
 			setUseAllDomains(false);
@@ -128,6 +130,7 @@ export default function AccountsPage() {
 			<div className="space-y-2"><Label htmlFor="account-password">{t("auth.password")}</Label><Input id="account-password" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
 			{canChooseRole && <div className="space-y-2"><Label htmlFor="account-role">{t("accounts.role")}</Label><Select id="account-role" value={role} onChange={(event) => { const nextRole = event.target.value as "admin" | "user"; setRole(nextRole); setStorageQuotaBytes(nextRole === "admin" ? 0 : DEFAULT_CLIENT_STORAGE_QUOTA_BYTES); }} containerClassName="h-10 w-full bg-white px-0" className="px-3 text-sm"><option value="user">{t("accounts.roleUser")}</option><option value="admin">{t("accounts.roleAdmin")}</option></Select></div>}
 			<div className="space-y-2"><Label htmlFor="account-storage-quota">{locale === "pt-BR" ? "Armazenamento da conta" : "Account storage quota"}</Label><Select id="account-storage-quota" value={String(storageQuotaBytes)} onChange={(event) => setStorageQuotaBytes(Number(event.target.value))} containerClassName="h-10 w-full bg-white px-0" className="px-3 text-sm">{STORAGE_QUOTA_PRESETS.map((preset) => <option key={preset.bytes} value={String(preset.bytes)}>{locale === "pt-BR" ? preset.labelPt : preset.labelEn}</option>)}</Select></div>
+			<div className="space-y-2"><Label htmlFor="account-reset-email">{locale === "pt-BR" ? "E-mail de recuperação (opcional)" : "Recovery email (optional)"}</Label><Input id="account-reset-email" type="email" value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} placeholder="pessoal@gmail.com" /><p className="text-xs leading-5 text-neutral-500">{locale === "pt-BR" ? "Recebe o link de 'Esqueci a senha' caso o cliente perca o acesso." : "Receives password reset links if the user loses access."}</p></div>
 			<AccountAliases domains={domains} domainId={domainId} username={username} useAllDomains={useAllDomains} onUseAllDomainsChange={setUseAllDomains} aliases={aliases} onAliasesChange={setAliases} />
 			{message && <p role="alert" className="text-sm text-red-600">{message}</p>}<Button type="submit" disabled={saving || !domainId}>{saving ? t("accounts.creating") : t("accounts.create")}</Button>
 		</fieldset></form></DialogContent></Dialog>
