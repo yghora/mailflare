@@ -11,6 +11,7 @@ type TurnstileWindow = Window & {
 				sitekey: string;
 				theme?: "light" | "dark" | "auto";
 				size?: "normal" | "compact" | "flexible";
+				appearance?: "always" | "execute" | "interaction-only";
 				callback: (token: string) => void;
 				"expired-callback": () => void;
 				"error-callback": () => void;
@@ -94,6 +95,7 @@ export function TurnstileField({
 					sitekey: siteKey,
 					theme: "auto",
 					size: "flexible",
+					appearance: "interaction-only",
 					callback: setToken,
 					"expired-callback": () => setToken(""),
 					"error-callback": () => setToken(""),
@@ -120,7 +122,7 @@ export function TurnstileField({
 	if (!siteKey) return null;
 
 	return (
-		<div className="w-full">
+		<div className="-my-2 w-full">
 			<div ref={containerRef} className="w-full" />
 			<Input type="hidden" name={name} value={token} />
 		</div>
