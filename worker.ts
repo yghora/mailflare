@@ -35,6 +35,23 @@ export default {
 		const requestUrl = new URL(request.url);
 		const blocked = guardMtaStsHost({ hostname: requestUrl.hostname, pathname: requestUrl.pathname, method: request.method });
 		if (blocked) return blocked;
+		// Redirect custom client webmail hosts (e.g. overmail.weph.com.br) to the canonical Overmail host
+		// so Turnstile, Passkeys, and sessions stay unified across unlimited client domains.
+		const canonicalHost = "overmail.overmidia.com";
+		const host = requestUrl.hostname.toLowerCase();
+		if (
+			request.method === "GET" &&
+			host !== canonicalHost &&
+			host !== "localhost" &&
+			host !== "127.0.0.1" &&
+			!host.endsWith(".workers.dev") &&
+			!isDavPath(requestUrl.pathname) &&
+			!requestUrl.pathname.startsWith("/api/") &&
+			!requestUrl.pathname.startsWith("/.well-known/")
+		) {
+			const target = new URL(requestUrl.pathname + requestUrl.search, `https://${canonicalHost}`);
+			return Response.redirect(target.toString(), 302);
+		}
 		// CalDAV/CardDAV use methods Next route handlers cannot express (PROPFIND, REPORT). They skip the D1 read
 		// session on purpose: a client that writes and then asks for changes must read its own writes.
 		if (isDavPath(requestUrl.pathname)) {

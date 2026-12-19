@@ -5,7 +5,8 @@
 	"compatibility_date": "2026-05-20",
 	"keep_vars": true,
 	"vars": {
-		"SYSTEM_EMAIL_FROM": "no-reply@overmidia.com"
+		"SYSTEM_EMAIL_FROM": "no-reply@overmidia.com",
+		"NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAG3n3pN6ohMOq7Ro"
 	},
 	"compatibility_flags": [
 		"nodejs_compat",
