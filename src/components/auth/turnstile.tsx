@@ -9,6 +9,8 @@ type TurnstileWindow = Window & {
 			container: HTMLElement,
 			options: {
 				sitekey: string;
+				theme?: "light" | "dark" | "auto";
+				size?: "normal" | "compact" | "flexible";
 				callback: (token: string) => void;
 				"expired-callback": () => void;
 				"error-callback": () => void;
@@ -19,7 +21,19 @@ type TurnstileWindow = Window & {
 	};
 };
 
-const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+// Public Turnstile Site Key for Overmail (canonical host: overmail.overmidia.com).
+// Note: Site keys are public; TURNSTILE_SECRET_KEY remains exclusively in Cloudflare Worker Secrets.
+const DEFAULT_OVERMAIL_SITE_KEY = "0x4AAAAAAG3n3pN6ohMOq7Ro";
+
+function resolveSiteKey(): string | null {
+	const envKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim();
+	if (envKey) return envKey;
+	if (typeof window !== "undefined") {
+		const host = window.location.hostname.toLowerCase();
+		if (host === "localhost" || host === "127.0.0.1") return null;
+	}
+	return DEFAULT_OVERMAIL_SITE_KEY;
+}
 
 function loadTurnstileScript(): Promise<void> {
 	const existing = document.querySelector<HTMLScriptElement>("script[data-turnstile]");
@@ -61,24 +75,33 @@ export function TurnstileField({
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const widgetId = useRef<string | undefined>(undefined);
 	const [token, setToken] = useState("");
+	const [siteKey, setSiteKey] = useState<string | null>(null);
 
 	useEffect(() => {
-		if (!TURNSTILE_SITE_KEY || !containerRef.current) return;
+		setSiteKey(resolveSiteKey());
+	}, []);
+
+	useEffect(() => {
+		if (!siteKey || !containerRef.current) return;
 		let cancelled = false;
 
-		void loadTurnstileScript().then(() => {
-			if (cancelled || !containerRef.current) return;
-			const turnstile = (window as TurnstileWindow).turnstile;
-			if (!turnstile || widgetId.current) return;
-			widgetId.current = turnstile.render(containerRef.current, {
-				sitekey: TURNSTILE_SITE_KEY,
-				callback: setToken,
-				"expired-callback": () => setToken(""),
-				"error-callback": () => setToken(""),
+		void loadTurnstileScript()
+			.then(() => {
+				if (cancelled || !containerRef.current) return;
+				const turnstile = (window as TurnstileWindow).turnstile;
+				if (!turnstile || widgetId.current) return;
+				widgetId.current = turnstile.render(containerRef.current, {
+					sitekey: siteKey,
+					theme: "auto",
+					size: "flexible",
+					callback: setToken,
+					"expired-callback": () => setToken(""),
+					"error-callback": () => setToken(""),
+				});
+			})
+			.catch(() => {
+				// The widget stays empty; a later mount retries the load.
 			});
-		}).catch(() => {
-			// The widget stays empty; a later mount retries the load.
-		});
 
 		return () => {
 			cancelled = true;
@@ -86,7 +109,7 @@ export function TurnstileField({
 			if (turnstile && widgetId.current) turnstile.remove(widgetId.current);
 			widgetId.current = undefined;
 		};
-	}, []);
+	}, [siteKey]);
 
 	useEffect(() => {
 		if (!resetSignal || !widgetId.current) return;
@@ -94,11 +117,11 @@ export function TurnstileField({
 		setToken("");
 	}, [resetSignal]);
 
-	if (!TURNSTILE_SITE_KEY) return null;
+	if (!siteKey) return null;
 
 	return (
-		<div className="space-y-2">
-			<div ref={containerRef} />
+		<div className="w-full">
+			<div ref={containerRef} className="w-full" />
 			<Input type="hidden" name={name} value={token} />
 		</div>
 	);
