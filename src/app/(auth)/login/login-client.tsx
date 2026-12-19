@@ -14,6 +14,7 @@ import { useBranding } from "@/components/branding-provider";
 import { useLanguage } from "@/components/language-provider";
 import { AppSlot } from "@/plugins/app-pages";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { SlingshotField, SlingshotSuccessOverlay } from "@/components/auth/slingshot-field";
 import { TurnstileField } from "@/components/auth/turnstile";
 import { authErrorText } from "@/lib/auth/error-messages";
 import { isPasskeyCancellation } from "@/lib/auth/webauthn/browser-errors";
@@ -111,6 +112,9 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [turnstileReset, setTurnstileReset] = useState(0);
+	const [emailRejectTrigger, setEmailRejectTrigger] = useState(0);
+	const [passwordRejectTrigger, setPasswordRejectTrigger] = useState(0);
+	const [loginSucceeded, setLoginSucceeded] = useState(false);
 
 	// Set once the password is accepted for an account with a second factor.
 	const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -229,6 +233,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				} else {
 					setError(authErrorText(data.code, t, "auth.loginFailed"));
 				}
+				setEmailRejectTrigger((n) => n + 1);
 				return;
 			}
 			if (!data.exists) {
@@ -237,10 +242,12 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 						? `Não foi possível encontrar sua conta do ${branding.appName}. Verifique se o e-mail foi digitado corretamente.`
 						: `Couldn't find your ${branding.appName} account. Check if the email was typed correctly.`,
 				);
+				setEmailRejectTrigger((n) => n + 1);
 				return;
 			}
 			if (data.disabled) {
 				setError(authErrorText("account_disabled", t, "auth.loginFailed"));
+				setEmailRejectTrigger((n) => n + 1);
 				return;
 			}
 			setEmail(trimmed);
@@ -266,6 +273,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			const { ok, data } = await submitLogin(formData);
 			if (!ok) {
 				setError(authErrorText(data.code, t, "auth.loginFailed"));
+				setPasswordRejectTrigger((n) => n + 1);
 				setTurnstileReset((value) => value + 1);
 				return;
 			}
@@ -274,7 +282,8 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				setMethods(data.methods ?? []);
 				return;
 			}
-			finish(data.redirect);
+			setLoginSucceeded(true);
+			window.setTimeout(() => finish(data.redirect), 680);
 		} catch (err) {
 			setError(
 				err instanceof DOMException && err.name === "TimeoutError"
@@ -433,20 +442,30 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 
 		return (
 			<AuthShell icon={Mail} title={step2Title} description={emailChip}>
+				<SlingshotSuccessOverlay
+					open={loginSucceeded}
+					label={locale === "pt-BR" ? `Entrando no ${branding.appName}...` : `Opening ${branding.appName}...`}
+				/>
 				<form method="post" onSubmit={onPasswordSubmit} className="flex flex-col">
 					<input type="hidden" name="email" value={email} />
 
-					<MaterialField
+					<SlingshotField
 						id="password"
 						name="password"
 						type={showPassword ? "text" : "password"}
 						label={t("auth.password")}
 						value={password}
-						onChange={setPassword}
+						onChange={(val) => {
+							setPassword(val);
+							if (val.length > 0 && error) setError(null);
+						}}
 						autoComplete="current-password"
 						autoFocus
 						hasError={!!error}
 						errorId="login-error"
+						rejectTrigger={passwordRejectTrigger}
+						clearOnLaunch
+						status={loginSucceeded ? "success" : loading ? "checking" : error ? "error" : "idle"}
 						required
 					/>
 
@@ -500,7 +519,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			{adding && <AppSlot app="email-client" name="provider-picker" onExternal={setExternalAccount} />}
 
 			<form onSubmit={onEmailStepSubmit} className="flex flex-col" hidden={externalAccount}>
-				<MaterialField
+				<SlingshotField
 					id="email"
 					name="email"
 					type="email"
@@ -514,6 +533,8 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					autoFocus
 					hasError={!!error}
 					errorId="login-error"
+					rejectTrigger={emailRejectTrigger}
+					status={loading ? "checking" : error ? "error" : "idle"}
 					required
 				/>
 
