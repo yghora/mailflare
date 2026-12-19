@@ -14,6 +14,9 @@ export function AuthShell({
 	children,
 	footer,
 	steps,
+	cardRef,
+	cardOverlay,
+	exiting = false,
 }: AuthShellProps) {
 	const branding = useBranding();
 	const { t } = useLanguage();
@@ -30,8 +33,18 @@ export function AuthShell({
 
 	return (
 		<div className="flex min-h-dvh flex-col items-center justify-center bg-[#f0f4f9] px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#1f1f1f] sm:px-6 sm:py-8 dark:bg-[#141517] dark:text-[#e3e3e3]">
-			<div className="flex w-full max-w-[440px] flex-col">
-				<main className="relative flex flex-col overflow-visible rounded-[24px] border border-black/[0.07] bg-[#ffffff] p-6 shadow-[0_20px_50px_-24px_rgba(0,0,0,0.22)] sm:p-8 dark:border-white/[0.08] dark:bg-[#0e0f11] dark:shadow-[0_24px_64px_-24px_rgba(0,0,0,0.75)]">
+			<div
+				className={`flex w-full max-w-[432px] flex-col transition-all duration-300 ease-out ${
+					exiting ? "scale-[0.97] opacity-0" : "scale-100 opacity-100"
+				}`}
+			>
+				<main
+					ref={cardRef}
+					className="relative flex flex-col overflow-visible rounded-[22px] border border-black/[0.08] bg-[#ffffff] p-6 shadow-[0_20px_50px_-24px_rgba(0,0,0,0.22)] sm:p-8 dark:border-[#ffffff]/[0.09] dark:bg-[#0e0f11] dark:shadow-[0_24px_64px_-24px_rgba(0,0,0,0.75)]"
+				>
+					{/* Card-relative physics overlay (e.g. falling password dots) */}
+					{cardOverlay}
+
 					{/* Compact brand header — logo + title/subtitle side by side */}
 					<header className="flex items-start gap-3.5">
 						<span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl">
@@ -50,7 +63,7 @@ export function AuthShell({
 							)}
 						</span>
 						<div className="min-w-0 flex-1">
-							<h1 className="text-[22px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1f1f1f] sm:text-[24px] dark:text-[#f3f4f6]">
+							<h1 className="text-[21px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1f1f1f] sm:text-[23px] dark:text-[#f3f4f6]">
 								{title}
 							</h1>
 							{description && (
@@ -93,13 +106,13 @@ export function AuthShell({
 
 				{/* Minimal external footer bar — language selector left, links right */}
 				<footer className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#5f6368] dark:text-[#8e918f]">
-					<div className="[&_select]:cursor-pointer [&_select]:rounded-lg [&_select]:bg-transparent [&_select]:px-2 [&_select]:py-1.5 [&_select]:text-xs [&_select]:font-normal [&_select]:text-[#5f6368] hover:[&_select]:bg-black/5 dark:[&_select]:text-[#9ca3af] dark:hover:[&_select]:bg-white/10">
+					<div className="[&_select]:cursor-pointer [&_select]:rounded-lg [&_select]:bg-transparent [&_select]:px-2 [&_select]:py-1.5 [&_select]:text-xs [&_select]:font-normal [&_select]:text-[#5f6368] hover:[&_select]:bg-black/5 dark:[&_select]:text-[#9ca3af] dark:hover:[&_select]:bg-[#ffffff]/10">
 						<LanguageSelector variant="plain" />
 					</div>
 					<div className="flex items-center gap-1">
 						<Link
 							href="/forgot-password"
-							className="rounded-lg px-2.5 py-1.5 transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+							className="rounded-lg px-2.5 py-1.5 transition-colors hover:bg-black/5 dark:hover:bg-[#ffffff]/10"
 						>
 							{t("auth.help")}
 						</Link>

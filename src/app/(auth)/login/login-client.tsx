@@ -14,7 +14,14 @@ import { useBranding } from "@/components/branding-provider";
 import { useLanguage } from "@/components/language-provider";
 import { AppSlot } from "@/plugins/app-pages";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { SlingshotField, SlingshotSuccessOverlay } from "@/components/auth/slingshot-field";
+import {
+	FallenDotsOverlay,
+	FallingPasswordField,
+	isTouchScreen,
+	SlotSubmitButton,
+	useFallingDotsPhysics,
+	type LoginPhase,
+} from "@/components/auth/falling-password-field";
 import { TurnstileField } from "@/components/auth/turnstile";
 import { authErrorText } from "@/lib/auth/error-messages";
 import { isPasskeyCancellation } from "@/lib/auth/webauthn/browser-errors";
@@ -42,6 +49,7 @@ function CleanField({
 	autoCorrect,
 	spellCheck,
 	required,
+	disabled,
 	hasError,
 	errorId,
 }: {
@@ -59,6 +67,7 @@ function CleanField({
 	autoCorrect?: string;
 	spellCheck?: boolean;
 	required?: boolean;
+	disabled?: boolean;
 	hasError?: boolean;
 	errorId?: string;
 }) {
@@ -88,12 +97,13 @@ function CleanField({
 				autoCorrect={autoCorrect}
 				spellCheck={spellCheck}
 				required={required}
+				disabled={disabled}
 				aria-invalid={hasError ? true : undefined}
 				aria-describedby={hasError ? errorId : undefined}
-				className={`h-[56px] w-full rounded-[12px] border bg-black/[0.02] px-4 text-base text-[#1f1f1f] outline-none transition-colors placeholder:text-[#8e918f]/65 dark:bg-white/[0.035] dark:text-[#f3f4f6] ${
+				className={`h-[52px] w-full rounded-[10px] border bg-black/[0.02] px-4 text-base text-[#1f1f1f] outline-none transition-colors placeholder:text-[#8e918f]/60 disabled:opacity-60 dark:bg-[#ffffff]/[0.035] dark:text-[#f3f4f6] ${
 					hasError
 						? "border-[#E51923] focus:border-[#E51923]"
-						: "border-black/[0.15] hover:border-black/[0.25] focus:border-[#E51923]/80 dark:border-white/[0.14] dark:hover:border-white/[0.24] dark:focus:border-[#E51923]/85"
+						: "border-black/[0.14] hover:border-black/[0.24] focus:border-[#E51923]/80 dark:border-[#ffffff]/[0.14] dark:hover:border-[#ffffff]/[0.24] dark:focus:border-[#ffffff]/[0.32]"
 				}`}
 			/>
 		</div>
@@ -105,13 +115,17 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const branding = useBranding();
 	const router = useRouter();
 
+	const cardRef = useRef<HTMLElement | null>(null);
+	const passwordBoxRef = useRef<HTMLDivElement | null>(null);
+	const passwordInputRef = useRef<HTMLInputElement | null>(null);
+	const submitBtnRef = useRef<HTMLButtonElement | null>(null);
+
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
+	const [phase, setPhase] = useState<LoginPhase>("idle");
+	const [exiting, setExiting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [loading, setLoading] = useState(false);
 	const [turnstileReset, setTurnstileReset] = useState(0);
-	const [passwordRejectTrigger, setPasswordRejectTrigger] = useState(0);
-	const [loginSucceeded, setLoginSucceeded] = useState(false);
 
 	// Set once the password is accepted for an account with a second factor.
 	const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -121,6 +135,12 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 
 	// Set while another kind of account is being added: its app shows its own sign-in instead of this form.
 	const [externalAccount, setExternalAccount] = useState(false);
+
+	const { dots, dropDots, consumeOneDot, clearAllDots } = useFallingDotsPhysics({
+		cardRef,
+		passwordBoxRef,
+		submitBtnRef,
+	});
 
 	const finish = useCallback(
 		(redirect?: string) => {
@@ -145,13 +165,13 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				});
 				if (cancelled || runningRef.current) return;
 				runningRef.current = true;
-				setLoading(true);
+				setPhase("checking");
 				const { ok, data } = await finishPasskeyLogin(options, response);
 				if (ok) finish(data.redirect);
 			} catch {
 				// Ignore cancelled or unavailable autofill prompts on load.
 			} finally {
-				if (!cancelled) setLoading(false);
+				if (!cancelled) setPhase("idle");
 			}
 		})();
 		return () => {
@@ -165,25 +185,28 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			setError(t("passkey.browserUnsupported"));
 			return;
 		}
-		setLoading(true);
+		setPhase("checking");
 		setError(null);
 		try {
 			const { ok, data } = await submitPasskeyLogin();
 			if (!ok) {
 				setError(authErrorText(data.code, t, "passkey.loginFailed"));
+				setPhase("idle");
 				return;
 			}
-			finish(data.redirect);
+			clearAllDots();
+			setPhase("right");
+			window.setTimeout(() => setExiting(true), 620);
+			window.setTimeout(() => finish(data.redirect), 900);
 		} catch (err) {
 			setError(isPasskeyCancellation(err) ? t("authError.passkeyCancelled") : t("authError.passkeyUnavailable"));
-		} finally {
-			setLoading(false);
+			setPhase("idle");
 		}
 	}
 
 	async function onPasskeyMfa() {
 		if (!challengeToken) return;
-		setLoading(true);
+		setPhase("checking");
 		setError(null);
 		try {
 			const { ok, data } = await submitPasskeyMfa(challengeToken);
@@ -193,13 +216,29 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					setMethods([]);
 				}
 				setError(authErrorText(data.code, t, "passkey.loginFailed"));
+				setPhase("idle");
 				return;
 			}
 			finish(data.redirect);
 		} catch (err) {
 			setError(isPasskeyCancellation(err) ? t("authError.passkeyCancelled") : t("authError.passkeyUnavailable"));
-		} finally {
-			setLoading(false);
+			setPhase("idle");
+		}
+	}
+
+	function handlePasswordChange(next: string) {
+		const added = next.length > password.length;
+		setPassword(next);
+		if (added) {
+			// Consume one resting dot from the bottom border of the card per typed character!
+			const diff = next.length - password.length;
+			for (let i = 0; i < Math.min(diff, 4); i++) {
+				consumeOneDot();
+			}
+		}
+		if (next.length > 0 && error) {
+			setError(null);
+			if (phase === "wrong") setPhase("idle");
 		}
 	}
 
@@ -210,8 +249,15 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			setError(t("auth.invalidEmail"));
 			return;
 		}
-		setLoading(true);
+
+		// On touch devices (iOS/Android), close the keyboard so the falling dots animation is visible!
+		if (isTouchScreen()) {
+			passwordInputRef.current?.blur();
+		}
+
+		setPhase("checking");
 		setError(null);
+		const attemptLen = password.length;
 
 		try {
 			const formData = new FormData(e.currentTarget);
@@ -220,33 +266,42 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			const { ok, data } = await submitLogin(formData);
 			if (!ok) {
 				setError(authErrorText(data.code, t, "auth.loginFailed"));
-				setPasswordRejectTrigger((n) => n + 1);
+				setPhase("wrong");
+				// Drop the password dots onto the submit button -> roll off -> settle on card bottom!
+				dropDots(attemptLen);
+				setPassword("");
 				setTurnstileReset((value) => value + 1);
+				if (!isTouchScreen()) {
+					requestAnimationFrame(() => passwordInputRef.current?.focus());
+				}
 				return;
 			}
 			if (data.mfaRequired && data.challengeToken) {
+				clearAllDots();
+				setPhase("idle");
 				setChallengeToken(data.challengeToken);
 				setMethods(data.methods ?? []);
 				return;
 			}
-			setLoginSucceeded(true);
-			window.setTimeout(() => finish(data.redirect), 1420);
+			clearAllDots();
+			setPhase("right");
+			window.setTimeout(() => setExiting(true), 680);
+			window.setTimeout(() => finish(data.redirect), 960);
 		} catch (err) {
 			setError(
 				err instanceof DOMException && err.name === "TimeoutError"
 					? t("auth.loginTimeout")
 					: t("auth.loginUnreachable"),
 			);
+			setPhase("idle");
 			setTurnstileReset((value) => value + 1);
-		} finally {
-			setLoading(false);
 		}
 	}
 
 	async function onSubmitCode(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (!challengeToken) return;
-		setLoading(true);
+		setPhase("checking");
 		setError(null);
 		try {
 			const { ok, data } = await submitMfaCode(challengeToken, code);
@@ -257,15 +312,17 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					setCode("");
 				}
 				setError(authErrorText(data.code, t, "auth.codeMismatch"));
+				setPhase("idle");
 				return;
 			}
 			finish(data.redirect);
 		} catch {
 			setError(t("auth.loginUnreachable"));
-		} finally {
-			setLoading(false);
+			setPhase("idle");
 		}
 	}
+
+	const loading = phase === "checking";
 
 	// MFA verification screen (same compact responsive card)
 	if (challengeToken) {
@@ -289,7 +346,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 								type="button"
 								disabled={loading}
 								onClick={() => void onPasskeyMfa()}
-								className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[#8e918f]/40 px-4 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/5 disabled:opacity-50 dark:border-white/[0.14] dark:text-[#e3e3e3] dark:hover:bg-white/10"
+								className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-black/[0.14] px-4 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/5 disabled:opacity-50 dark:border-white/[0.14] dark:text-[#e3e3e3] dark:hover:bg-white/10"
 							>
 								<KeyRound className="h-4 w-4" />
 								{t("passkey.usePasskey")}
@@ -338,14 +395,14 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 							<button
 								type="submit"
 								disabled={loading}
-								className="inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-[12px] bg-[#E51923] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#cf161f] active:scale-[0.99] disabled:opacity-50"
+								className="inline-flex h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#E51923] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#cf161f] active:scale-[0.99] disabled:opacity-50"
 							>
 								{loading ? t("auth.verifying") : t("auth.verify")}
 							</button>
 						)}
 						<button
 							type="button"
-							className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-[12px] text-sm font-medium text-[#5f6368] transition-colors hover:bg-black/5 hover:text-[#1f1f1f] dark:text-[#9ca3af] dark:hover:bg-white/10 dark:hover:text-white"
+							className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-[10px] text-sm font-medium text-[#5f6368] transition-colors hover:bg-black/5 hover:text-[#1f1f1f] dark:text-[#9ca3af] dark:hover:bg-[#ffffff]/10 dark:hover:text-[#ffffff]"
 							onClick={() => {
 								setChallengeToken(null);
 								setMethods([]);
@@ -361,19 +418,16 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		);
 	}
 
-	// Single-screen compact responsive login (Email + Slingshot Password)
+	// Single-screen compact corporate Falling Password login
 	return (
 		<AuthShell
 			icon={Mail}
 			title={adding ? t("auth.addAnother") : t("auth.loginHeading")}
 			description={adding ? t("auth.addDescription") : t("auth.continueTo", { appName: branding.appName })}
+			cardRef={cardRef}
+			cardOverlay={<FallenDotsOverlay dots={dots} />}
+			exiting={exiting}
 		>
-			<SlingshotSuccessOverlay
-				open={loginSucceeded}
-				dotCount={password.length}
-				label={locale === "pt-BR" ? `Entrando no ${branding.appName}...` : `Opening ${branding.appName}...`}
-			/>
-
 			{adding && <AppSlot app="email-client" name="provider-picker" onExternal={setExternalAccount} />}
 
 			<form method="post" onSubmit={onSubmit} className="flex flex-col gap-4" hidden={externalAccount}>
@@ -394,77 +448,73 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					autoCorrect="off"
 					spellCheck={false}
 					autoFocus
-					hasError={!!error && !password}
+					disabled={loading || phase === "right"}
+					hasError={!!error && !password && phase !== "wrong"}
 					errorId="login-error"
 					required
 				/>
 
-				<SlingshotField
+				<FallingPasswordField
 					id="password"
 					name="password"
-					type="password"
 					label={t("auth.password")}
 					labelRight={
 						<Link
 							href="/forgot-password"
 							tabIndex={-1}
-							className="text-xs font-medium text-[#E51923] transition-colors hover:underline dark:text-[#ff7b82]"
+							className="text-xs font-medium text-[#5f6368] transition-colors hover:text-[#E51923] dark:text-[#9ca3af] dark:hover:text-[#ffffff]"
 						>
 							{t("auth.forgotPassword")}
 						</Link>
 					}
 					value={password}
-					onChange={(val) => {
-						setPassword(val);
-						if (val.length > 0 && error) setError(null);
-					}}
-					autoComplete="current-password"
+					onChange={handlePasswordChange}
+					phase={phase}
 					hasError={!!error}
 					errorId="login-error"
-					rejectTrigger={passwordRejectTrigger}
-					clearOnLaunch
-					showPasswordToggle
-					status={loginSucceeded ? "success" : loading ? "checking" : error ? "error" : "idle"}
+					boxRef={passwordBoxRef}
+					inputRef={passwordInputRef}
 					required
 				/>
 
-				{error && (
-					<p id="login-error" role="alert" className="pt-1 text-xs font-medium text-[#E51923] dark:text-[#ff7b82]">
-						{error}
-					</p>
-				)}
+				{/* Smooth collapsing error alert between Password field and Submit button */}
+				<div
+					className={`grid transition-all duration-200 ease-out ${
+						error ? "grid-rows-[1fr] opacity-100" : "-mt-2 grid-rows-[0fr] opacity-0"
+					}`}
+				>
+					<div className="overflow-hidden">
+						<p id="login-error" role="alert" className="text-xs font-medium text-[#E51923] dark:text-[#ff7b82]">
+							{error}
+						</p>
+					</div>
+				</div>
 
 				<TurnstileField resetSignal={turnstileReset} />
 
-				<button
-					type="submit"
-					disabled={loading}
-					className="mt-2 inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#E51923] px-6 text-[15px] font-semibold text-white shadow-[0_6px_20px_-6px_rgba(229,25,35,0.55)] transition-all hover:bg-[#cf161f] active:scale-[0.99] disabled:opacity-60"
-				>
-					{loading && (
-						<span
-							aria-hidden="true"
-							className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
-						/>
-					)}
-					<span>{loading ? t("auth.signingIn") : t("auth.signIn")}</span>
-				</button>
+				<SlotSubmitButton
+					buttonRef={submitBtnRef}
+					phase={phase}
+					idleLabel={t("auth.signIn")}
+					checkingLabel={t("auth.signingIn")}
+					doneLabel={locale === "pt-BR" ? "Bem-vindo de volta" : "Welcome back"}
+				/>
 
-				<div className="relative my-1 flex items-center justify-center">
-					<span className="h-px flex-1 bg-black/[0.08] dark:bg-white/[0.08]" />
+				<div className="relative my-0.5 flex items-center justify-center">
+					<span className="h-px flex-1 bg-black/[0.08] dark:bg-[#ffffff]/[0.08]" />
 					<span className="px-3 text-[11px] font-medium uppercase tracking-wider text-[#8e918f]">
 						{locale === "pt-BR" ? "ou" : "or"}
 					</span>
-					<span className="h-px flex-1 bg-black/[0.08] dark:bg-white/[0.08]" />
+					<span className="h-px flex-1 bg-black/[0.08] dark:bg-[#ffffff]/[0.08]" />
 				</div>
 
 				<button
 					type="button"
-					disabled={loading}
+					disabled={loading || phase === "right"}
 					onClick={() => void onPasskey()}
-					className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-black/[0.1] bg-transparent px-4 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/[0.04] active:scale-[0.99] disabled:opacity-50 dark:border-white/[0.12] dark:text-[#e3e3e3] dark:hover:bg-white/[0.06]"
+					className="inline-flex h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-black/[0.12] bg-transparent px-4 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/[0.04] active:scale-[0.99] disabled:opacity-50 dark:border-[#ffffff]/[0.12] dark:text-[#e3e3e3] dark:hover:bg-[#ffffff]/[0.06]"
 				>
-					<KeyRound className="h-4 w-4 text-[#E51923] dark:text-[#ff7b82]" />
+					<KeyRound className="h-4 w-4 text-[#5f6368] dark:text-[#9ca3af]" />
 					<span>{t("passkey.signIn")}</span>
 				</button>
 			</form>
