@@ -40,6 +40,8 @@ export const users = sqliteTable("users", {
 	spamStrictness: text("spam_strictness", { enum: ["relaxed", "normal", "strict"] }).notNull().default("strict"),
 	/** Days a message may stay in Trash or Spam before the scheduled purge deletes it; null keeps it forever. */
 	trashRetentionDays: integer("trash_retention_days"),
+	/** Per-user storage quota in bytes: 0 = unlimited, >0 = exact cap, null = default (5 GB for clients, unlimited for admins). */
+	storageQuotaBytes: integer("storage_quota_bytes"),
 	// Off shows the mailbox only. On shows Name <mailbox> on To, Cc, and Bcc.
 	showFullRecipientAddresses: bool("show_full_recipient_addresses").notNull().default(false),
 	// When the reader loads remote images and styles without being asked: always ask, only for senders not yet allowed, or always.

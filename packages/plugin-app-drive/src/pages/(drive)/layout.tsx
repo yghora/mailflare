@@ -24,6 +24,7 @@ import { DriveNav } from "./drive-nav";
 import { RouteTitle } from "@mailflare/plugin-sdk/host/components/route-title";
 import { AppPageGate } from "@mailflare/plugin-sdk/host/plugins/app-page-gate";
 import { RightAppsRail } from "@mailflare/plugin-sdk/host/components/right-apps-rail";
+import { StorageQuotaBanner } from "@mailflare/plugin-sdk/host/components/storage-quota-banner";
 
 function DriveFrame({ children }: { children: React.ReactNode }) {
 	const branding = useBranding();
@@ -67,6 +68,8 @@ function DriveFrame({ children }: { children: React.ReactNode }) {
 						<MailboxSelector />
 					</div>
 				</header>
+
+				<StorageQuotaBanner />
 
 				<div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
 					{/* Desktop collapsible Drive sidebar aligned with Email's 232px column */}

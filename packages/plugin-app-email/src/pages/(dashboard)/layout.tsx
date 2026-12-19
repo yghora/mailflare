@@ -19,6 +19,7 @@ import { LicenseIndicator } from "@mailflare/plugin-sdk/host/components/license-
 import { DashboardNav } from "../../system/components/dashboard-nav";
 import { GmailNavRail } from "../../system/components/gmail-nav-rail";
 import { RightAppsRail } from "@mailflare/plugin-sdk/host/components/right-apps-rail";
+import { StorageQuotaBanner } from "@mailflare/plugin-sdk/host/components/storage-quota-banner";
 import { SidebarExpandedOverride, SidebarProvider, useSidebar } from "@mailflare/plugin-sdk/host/components/sidebar-state";
 import { SidebarAside, MobileMenuButton } from "@mailflare/plugin-sdk/host/components/sidebar-aside";
 import { ShortcutsProvider } from "@mailflare/plugin-sdk/host/components/shortcuts";
@@ -133,6 +134,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <DnsSkippedBanner />
+        <StorageQuotaBanner />
 
         {/* Main workspace row below header */}
         <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">

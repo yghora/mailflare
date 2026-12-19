@@ -29,6 +29,7 @@ export async function saveManagedAccount(account: ManagedAccount, stepUpToken?: 
 			canManageUsers: account.canManageUsers,
 			calendarEnabled: account.calendarEnabled,
 			driveEnabled: account.driveEnabled,
+			storageQuotaBytes: account.storageQuotaBytes,
 			forwardingEmail: account.forwardingEmail,
 			password: account.newPassword || undefined,
 			stepUpToken,

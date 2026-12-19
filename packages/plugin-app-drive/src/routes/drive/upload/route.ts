@@ -5,6 +5,7 @@ import { newId } from "@mailflare/plugin-sdk/host/lib/ids";
 import { authorizeDrive } from "../../../system/lib/drive/auth";
 import { getDriveItem, getDriveRole, toDriveItemDtos } from "@mailflare/plugin-sdk/host/lib/drive/access";
 import { getDriveStorageLimit, getDriveStorageUsed } from "@mailflare/plugin-sdk/host/lib/drive/storage";
+import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import { isVercelRuntime } from "@mailflare/plugin-sdk/host/lib/runtime";
 import { canEditDrive, DRIVE_MAX_FILE_BYTES, DRIVE_MAX_PARTS, DRIVE_PART_BYTES, DRIVE_UPLOAD_RESUME_MS, DRIVE_VERCEL_PART_BYTES, driveObjectKey, normalizeDriveName } from "@mailflare/plugin-sdk/host/lib/drive/utils";
 import { appGate } from "@mailflare/plugin-sdk/host/lib/apps/gate";
@@ -70,6 +71,13 @@ async function postHandler(request: Request) {
 		}
 	}
 
+	const quotaCheck = await checkUserStorageForAdditionalBytes(db, ownerId, size);
+	if (!quotaCheck.allowed) {
+		return NextResponse.json(
+			{ error: "Armazenamento cheio. Libere espaço ou solicite aumento do plano para enviar novos arquivos." },
+			{ status: 413 },
+		);
+	}
 	const limit = await getDriveStorageLimit(env);
 	if (limit !== null && (await getDriveStorageUsed(db, ownerId)) + size > limit) return NextResponse.json({ error: "Not enough Drive storage left for this file" }, { status: 413 });
 

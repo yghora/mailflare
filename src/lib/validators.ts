@@ -275,6 +275,7 @@ export const updateManagedAccountSchema = z.object({
 	canManageUsers: z.boolean().optional(),
 	calendarEnabled: z.boolean().optional(),
 	driveEnabled: z.boolean().optional(),
+	storageQuotaBytes: z.number().int().min(0).max(1024 * 1024 * 1024 * 1024).nullable().optional(),
 	forwardingEmail: z.preprocess(
 		(value) => (typeof value === "string" ? value.trim() : value),
 		z.string().email().or(z.literal("")).nullable().optional().transform((value) => value === undefined ? undefined : value || null),
@@ -338,6 +339,7 @@ export const createUserAccountSchema = z.object({
 	domainId: z.string().min(1),
 	password: z.string().min(8).max(128),
 	role: z.enum(["admin", "user"]).default("user"),
+	storageQuotaBytes: z.number().int().min(0).max(1024 * 1024 * 1024 * 1024).nullable().optional(),
 	// Existing API/MCP clients retain the previous behavior when this is omitted.
 	useAllDomains: z.boolean().default(true),
 	aliases: z.array(createMailboxAliasSchema).default([]),

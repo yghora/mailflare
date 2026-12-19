@@ -7,10 +7,12 @@ import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { ProgressiveAvatarImage } from "@/components/progressive-avatar-image";
 import { Label } from "@/components/ui/label";
 import { useSecurityStatus } from "@/components/settings/security-status-store";
 import { StepUpDialog } from "@/components/settings/step-up-dialog";
+import { STORAGE_QUOTA_PRESETS, normalizedQuotaSelectValue } from "@/lib/storage/quota";
 import type { ManagedAccount } from "./types";
 import {
 	fetchManagedAccount,
@@ -25,7 +27,7 @@ function normalizeForwarding(value: string | null | undefined): string | null {
 }
 
 export default function AccountDetailsPage() {
-	const { t } = useLanguage();
+	const { t, locale } = useLanguage();
 	const { id } = useParams<{ id: string }>();
 	const [account, setAccount] = useState<ManagedAccount | null>(null);
 	const [saving, setSaving] = useState(false);
@@ -115,6 +117,28 @@ export default function AccountDetailsPage() {
 				<div className="space-y-2">
 					<Label htmlFor="account-name">{t("common.name")}</Label>
 					<Input id="account-name" value={account.name} disabled={!account.editable} onChange={(event) => setAccount({ ...account, name: event.target.value })} />
+				</div>
+				<div className="space-y-2">
+					<Label htmlFor="account-storage-quota">{locale === "pt-BR" ? "Armazenamento da conta" : "Account storage quota"}</Label>
+					<Select
+						id="account-storage-quota"
+						value={String(normalizedQuotaSelectValue(account))}
+						disabled={!account.editable || account.isPrimaryAdmin}
+						onChange={(event) => setAccount({ ...account, storageQuotaBytes: Number(event.target.value) })}
+						containerClassName="h-10 w-full bg-white px-0"
+						className="px-3 text-sm"
+					>
+						{STORAGE_QUOTA_PRESETS.map((preset) => (
+							<option key={preset.bytes} value={String(preset.bytes)}>
+								{locale === "pt-BR" ? preset.labelPt : preset.labelEn}
+							</option>
+						))}
+					</Select>
+					<p className="text-xs leading-5 text-neutral-500">
+						{account.isPrimaryAdmin
+							? (locale === "pt-BR" ? "Administrador principal permanece com armazenamento ilimitado." : "Primary admin always has unlimited storage.")
+							: (locale === "pt-BR" ? "Ao atingir 100%, novos uploads no Drive e envios com anexo são bloqueados, mantendo o recebimento de e-mails com alerta." : "At 100%, Drive uploads and outbound attachments are blocked while inbound email keeps arriving with a warning.")}
+					</p>
 				</div>
 				{account.canForwardEmail && <div className="space-y-2">
 					<Label htmlFor="forwarding-email">{t("account.forwardingOptional")}</Label>

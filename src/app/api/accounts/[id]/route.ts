@@ -38,6 +38,7 @@ export async function GET(request: Request, { params }: AccountRouteParams) {
 			canManageUsers: account.canManageUsers,
 			calendarEnabled: account.calendarEnabled,
 			driveEnabled: account.driveEnabled,
+			storageQuotaBytes: account.storageQuotaBytes ?? null,
 			...(canManageUsers(actor) ? { forwardingEmail: account.forwardingEmail } : {}),
 			canForwardEmail: (await getLicenseEntitlements(access.env)).canForwardEmail,
 			hasAvatar: !!account.avatarKey,
@@ -151,6 +152,7 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 		...(actorIsPrimary && parsed.data.canManageUsers !== undefined ? { canManageUsers: parsed.data.canManageUsers } : {}),
 		...(parsed.data.calendarEnabled !== undefined ? { calendarEnabled: parsed.data.calendarEnabled } : {}),
 		...(parsed.data.driveEnabled !== undefined ? { driveEnabled: parsed.data.driveEnabled } : {}),
+		...(parsed.data.storageQuotaBytes !== undefined ? { storageQuotaBytes: account.isPrimaryAdmin ? 0 : parsed.data.storageQuotaBytes } : {}),
 		...(parsed.data.forwardingEmail !== undefined ? { forwardingEmail: parsed.data.forwardingEmail } : {}),
 	}).where(eq(users.id, id));
 	// Proofs issued before the address moved no longer apply to this account.

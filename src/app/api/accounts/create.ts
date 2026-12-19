@@ -13,6 +13,7 @@ import { newId } from "@/lib/ids";
 import { isReportAddressReserved } from "@/lib/deliverability/report-address";
 import { getAccountSeatError } from "@/lib/licenses/seats";
 import { ensureMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
+import { DEFAULT_CLIENT_STORAGE_QUOTA_BYTES } from "@/lib/storage/quota";
 import type { CreateUserAccountInput } from "./types";
 import { accountListItemFromUser, domainOwnerIdsForAdmin, getDomainForAdmin } from "./utils";
 
@@ -71,9 +72,14 @@ export async function createAccountResponse(env: CloudflareEnv, actor: AccountAd
 	const changes: CfEmailRoutingRuleChange[] = [];
 	let inserted = false;
 	try {
+		const storageQuotaBytes = input.storageQuotaBytes !== undefined
+			? input.storageQuotaBytes
+			: input.role === "admin"
+				? 0
+				: DEFAULT_CLIENT_STORAGE_QUOTA_BYTES;
 		const accountInsert = db.insert(users).values({
 			id: userId, email, passwordHash: hashPassword(input.password), name: username,
-			role: input.role, createdByUserId: adminUserId, remoteContentMode: "ask",
+			role: input.role, storageQuotaBytes, createdByUserId: adminUserId, remoteContentMode: "ask",
 		}).returning();
 		const mailboxInsert = db.insert(mailboxes).values(mailbox);
 		// Seven bound columns per alias — the four fields below plus the
