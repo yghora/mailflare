@@ -64,8 +64,8 @@ jobs:
           SQL_FILE="/tmp/${OVERMAIL_D1_NAME}.sql"
           GZ_FILE="${SQL_FILE}.gz"
 
-          echo "Exporting D1 database '${OVERMAIL_D1_NAME}'..."
-          npx --yes wrangler d1 export "${OVERMAIL_D1_NAME}" --remote --output "${SQL_FILE}"
+          echo "Exporting D1 database '${OVERMAIL_D1_NAME}' (FTS5-safe SQL dump)..."
+          node scripts/export-d1-sql.mjs "${SQL_FILE}"
           gzip -9 -f "${SQL_FILE}"
           ls -lh "${GZ_FILE}"
 
