@@ -6,6 +6,7 @@ import {
 	useState,
 	type HTMLAttributes,
 	type PointerEvent as ReactPointerEvent,
+	type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "@/components/icons";
@@ -49,6 +50,8 @@ export type SlingshotFieldProps = {
 	status?: "idle" | "checking" | "error" | "success";
 	/** Optional inline show/hide password eye toggle inside the right side of the field. */
 	showPasswordToggle?: boolean;
+	/** Optional right-aligned element on the label row (e.g. Forgot password link). */
+	labelRight?: ReactNode;
 };
 
 function prefersReducedMotion(): boolean {
@@ -108,6 +111,7 @@ export function SlingshotField({
 	clearOnLaunch = false,
 	status = "idle",
 	showPasswordToggle = false,
+	labelRight,
 }: SlingshotFieldProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -519,21 +523,24 @@ export function SlingshotField({
 
 	return (
 		<div className="relative select-none">
-			{/* Clean top label (matching CERTO.mp4 crisp label above rounded field) */}
-			<label
-				htmlFor={id}
-				className={`mb-2 block text-[13px] font-medium transition-colors duration-150 ${
-					isGreen
-						? "text-[#16a34a] dark:text-[#4ade80]"
-						: isRed
-							? "text-[#E51923] dark:text-[#ff7b82]"
-							: focused
-								? "text-[#1f1f1f] dark:text-[#f3f4f6]"
-								: "text-[#444746] dark:text-[#c4c7c5]"
-				}`}
-			>
-				{label}
-			</label>
+			{/* Clean top label row (with optional right-aligned link) */}
+			<div className="mb-1.5 flex items-center justify-between gap-2">
+				<label
+					htmlFor={id}
+					className={`block text-[13px] font-medium transition-colors duration-150 ${
+						isGreen
+							? "text-[#16a34a] dark:text-[#4ade80]"
+							: isRed
+								? "text-[#E51923] dark:text-[#ff7b82]"
+								: focused
+									? "text-[#1f1f1f] dark:text-[#f3f4f6]"
+									: "text-[#444746] dark:text-[#c4c7c5]"
+					}`}
+				>
+					{label}
+				</label>
+				{labelRight}
+			</div>
 
 			{/* Rounded box + elastic bottom SVG container */}
 			<div ref={containerRef} className="relative h-[56px] w-full overflow-visible">
@@ -542,7 +549,7 @@ export function SlingshotField({
 					width={width}
 					height={boxH + 74}
 					viewBox={`0 0 ${width} ${boxH + 74}`}
-					className="pointer-events-none absolute top-0 left-0 overflow-visible"
+					className="pointer-events-none absolute top-0 left-0 w-full overflow-visible"
 					aria-hidden="true"
 				>
 					{/* Translucent box interior that stretches seamlessly with the bottom cord */}
@@ -594,7 +601,7 @@ export function SlingshotField({
 					aria-describedby={hasError ? errorId : undefined}
 					className={`relative z-10 h-[56px] w-full bg-transparent px-4 ${
 						showPasswordToggle ? "pr-12" : "pr-4"
-					} text-[15px] outline-none ${
+					} text-base outline-none ${
 						isPasswordMasked || phase === "pulling"
 							? "text-transparent caret-transparent selection:bg-transparent"
 							: "text-[#1f1f1f] dark:text-[#f3f4f6]"
@@ -730,10 +737,10 @@ export function SlingshotField({
 					</button>
 				)}
 
-				{/* Interactive grab handle right on the elastic bottom cord */}
+				{/* Interactive grab handle right on the elastic bottom cord (touch-none for mobile) */}
 				<div
 					onPointerDown={onCordPointerDown}
-					className="absolute right-3 -bottom-2.5 left-3 z-20 h-5 cursor-grab active:cursor-grabbing"
+					className="absolute right-3 -bottom-2.5 left-3 z-20 h-5 cursor-grab touch-none active:cursor-grabbing"
 				/>
 			</div>
 

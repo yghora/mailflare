@@ -9,7 +9,7 @@ import {
 	startAuthentication,
 	WebAuthnAbortService,
 } from "@simplewebauthn/browser";
-import { ChevronDown, KeyRound, Mail, ShieldCheck, User } from "@/components/icons";
+import { KeyRound, Mail, ShieldCheck } from "@/components/icons";
 import { useBranding } from "@/components/branding-provider";
 import { useLanguage } from "@/components/language-provider";
 import { AppSlot } from "@/plugins/app-pages";
@@ -27,13 +27,14 @@ import {
 	submitPasskeyMfa,
 } from "./utils";
 
-function MaterialField({
+function CleanField({
 	id,
 	name,
 	type = "text",
 	label,
 	value,
 	onChange,
+	placeholder,
 	autoComplete,
 	autoFocus,
 	inputMode,
@@ -50,6 +51,7 @@ function MaterialField({
 	label: string;
 	value: string;
 	onChange: (value: string) => void;
+	placeholder?: string;
 	autoComplete?: string;
 	autoFocus?: boolean;
 	inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
@@ -61,14 +63,24 @@ function MaterialField({
 	errorId?: string;
 }) {
 	return (
-		<div className="relative">
+		<div>
+			<label
+				htmlFor={id}
+				className={`mb-1.5 block text-[13px] font-medium transition-colors duration-150 ${
+					hasError
+						? "text-[#E51923] dark:text-[#ff7b82]"
+						: "text-[#444746] dark:text-[#c4c7c5]"
+				}`}
+			>
+				{label}
+			</label>
 			<input
 				id={id}
 				name={name}
 				type={type}
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
-				placeholder=" "
+				placeholder={placeholder}
 				autoComplete={autoComplete}
 				autoFocus={autoFocus}
 				inputMode={inputMode}
@@ -78,22 +90,12 @@ function MaterialField({
 				required={required}
 				aria-invalid={hasError ? true : undefined}
 				aria-describedby={hasError ? errorId : undefined}
-				className={`peer h-14 w-full rounded-[4px] border bg-transparent px-4 text-base text-[#1f1f1f] outline-none transition-colors dark:text-[#e3e3e3] ${
+				className={`h-[56px] w-full rounded-[12px] border bg-black/[0.02] px-4 text-base text-[#1f1f1f] outline-none transition-colors placeholder:text-[#8e918f]/70 dark:bg-white/[0.035] dark:text-[#f3f4f6] ${
 					hasError
-						? "border-[#b3261e] focus:border-2 focus:border-[#b3261e] dark:border-[#f2b8b5] dark:focus:border-[#f2b8b5]"
-						: "border-[#747775] hover:border-[#1f1f1f] focus:border-2 focus:border-[#E51923] dark:border-[#8e918f] dark:hover:border-[#e3e3e3] dark:focus:border-[#ff7b82]"
+						? "border-[#E51923] focus:border-[#E51923]"
+						: "border-[#8e918f]/40 hover:border-[#8e918f]/70 focus:border-[#E51923] dark:border-white/[0.14] dark:hover:border-white/[0.26] dark:focus:border-[#E51923]"
 				}`}
 			/>
-			<label
-				htmlFor={id}
-				className={`pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 bg-[#ffffff] px-1 text-base transition-all duration-150 peer-focus:top-0 peer-focus:text-xs peer-[:not(:placeholder-shown)]:top-0 peer-[:not(:placeholder-shown)]:text-xs dark:bg-[#0e0e0e] ${
-					hasError
-						? "text-[#b3261e] dark:text-[#f2b8b5]"
-						: "text-[#444746] peer-focus:text-[#E51923] dark:text-[#c4c7c5] dark:peer-focus:text-[#ff7b82]"
-				}`}
-			>
-				{label}
-			</label>
 		</div>
 	);
 }
@@ -103,15 +105,11 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const branding = useBranding();
 	const router = useRouter();
 
-	const [step, setStep] = useState<"email" | "password">("email");
 	const [email, setEmail] = useState("");
-	const [displayName, setDisplayName] = useState<string | null>(null);
 	const [password, setPassword] = useState("");
-
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [turnstileReset, setTurnstileReset] = useState(0);
-	const [emailRejectTrigger, setEmailRejectTrigger] = useState(0);
 	const [passwordRejectTrigger, setPasswordRejectTrigger] = useState(0);
 	const [loginSucceeded, setLoginSucceeded] = useState(false);
 
@@ -205,7 +203,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		}
 	}
 
-	async function onEmailStepSubmit(e: React.FormEvent<HTMLFormElement>) {
+	async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault();
 		const trimmed = email.trim().toLowerCase();
 		if (!trimmed || !trimmed.includes("@")) {
@@ -214,60 +212,10 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		}
 		setLoading(true);
 		setError(null);
-		try {
-			const res = await fetch("/api/auth/login/check-email", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ email: trimmed }),
-			});
-			const data = (await res.json().catch(() => ({}))) as {
-				exists?: boolean;
-				disabled?: boolean;
-				displayName?: string | null;
-				code?: string;
-			};
-			if (!res.ok) {
-				if (data.code === "invalid_request") {
-					setError(t("auth.invalidEmail"));
-				} else {
-					setError(authErrorText(data.code, t, "auth.loginFailed"));
-				}
-				setEmailRejectTrigger((n) => n + 1);
-				return;
-			}
-			if (!data.exists) {
-				setError(
-					locale === "pt-BR"
-						? `Não foi possível encontrar sua conta do ${branding.appName}. Verifique se o e-mail foi digitado corretamente.`
-						: `Couldn't find your ${branding.appName} account. Check if the email was typed correctly.`,
-				);
-				setEmailRejectTrigger((n) => n + 1);
-				return;
-			}
-			if (data.disabled) {
-				setError(authErrorText("account_disabled", t, "auth.loginFailed"));
-				setEmailRejectTrigger((n) => n + 1);
-				return;
-			}
-			setEmail(trimmed);
-			setDisplayName(data.displayName ?? null);
-			setError(null);
-			setStep("password");
-		} catch {
-			setError(t("auth.loginFailed"));
-		} finally {
-			setLoading(false);
-		}
-	}
-
-	async function onPasswordSubmit(e: React.FormEvent<HTMLFormElement>) {
-		e.preventDefault();
-		setLoading(true);
-		setError(null);
 
 		try {
 			const formData = new FormData(e.currentTarget);
-			formData.set("email", email.trim());
+			formData.set("email", trimmed);
 			formData.set("password", password);
 			const { ok, data } = await submitLogin(formData);
 			if (!ok) {
@@ -319,7 +267,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		}
 	}
 
-	// Step 3: MFA verification
+	// MFA verification screen (same compact responsive card)
 	if (challengeToken) {
 		const hasCodeMethods = methods.length === 0 || methods.includes("totp") || methods.includes("recovery");
 		const canUsePasskey = methods.includes("passkey");
@@ -334,14 +282,14 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 
 		return (
 			<AuthShell icon={ShieldCheck} title={t("auth.mfaTitle")} description={description}>
-				<form onSubmit={onSubmitCode} className="flex flex-col gap-6">
+				<form onSubmit={onSubmitCode} className="flex flex-col gap-4">
 					{canUsePasskey && (
-						<div className="space-y-4">
+						<div className="space-y-3">
 							<button
 								type="button"
 								disabled={loading}
 								onClick={() => void onPasskeyMfa()}
-								className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#747775] px-6 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/5 disabled:opacity-50 dark:border-[#8e918f] dark:text-[#e3e3e3] dark:hover:bg-white/10"
+								className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-[#8e918f]/40 px-4 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/5 disabled:opacity-50 dark:border-white/[0.14] dark:text-[#e3e3e3] dark:hover:bg-white/10"
 							>
 								<KeyRound className="h-4 w-4" />
 								{t("passkey.usePasskey")}
@@ -355,7 +303,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					)}
 
 					{hasCodeMethods && (
-						<MaterialField
+						<CleanField
 							id="code"
 							name="code"
 							label={codeLabel}
@@ -374,7 +322,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					)}
 
 					{error && (
-						<p id="mfa-error" role="alert" className="text-xs font-medium text-[#b3261e] dark:text-[#f2b8b5]">
+						<p id="mfa-error" role="alert" className="text-xs font-medium text-[#E51923] dark:text-[#ff7b82]">
 							{error}
 						</p>
 					)}
@@ -385,10 +333,19 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 						</p>
 					)}
 
-					<div className="mt-4 flex items-center justify-between gap-3">
+					<div className="mt-2 flex flex-col gap-2.5">
+						{hasCodeMethods && (
+							<button
+								type="submit"
+								disabled={loading}
+								className="inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-[12px] bg-[#E51923] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#cf161f] active:scale-[0.99] disabled:opacity-50"
+							>
+								{loading ? t("auth.verifying") : t("auth.verify")}
+							</button>
+						)}
 						<button
 							type="button"
-							className="cursor-pointer rounded-full px-4 py-2.5 text-sm font-medium text-[#E51923] transition-colors hover:bg-[#E51923]/10 dark:text-[#ff7b82] dark:hover:bg-[#ff7b82]/10"
+							className="inline-flex h-10 w-full cursor-pointer items-center justify-center rounded-[12px] text-sm font-medium text-[#5f6368] transition-colors hover:bg-black/5 hover:text-[#1f1f1f] dark:text-[#9ca3af] dark:hover:bg-white/10 dark:hover:text-white"
 							onClick={() => {
 								setChallengeToken(null);
 								setMethods([]);
@@ -398,174 +355,118 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 						>
 							{t("auth.backToSignIn")}
 						</button>
-						{hasCodeMethods && (
-							<button
-								type="submit"
-								disabled={loading}
-								className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-[#E51923] px-6 text-sm font-medium text-white transition-colors hover:bg-[#cf161f] disabled:opacity-50"
-							>
-								{loading ? t("auth.verifying") : t("auth.verify")}
-							</button>
-						)}
 					</div>
 				</form>
 			</AuthShell>
 		);
 	}
 
-	// Step 2: Password entry with clickable email chip on the left (Google Material 3 style)
-	if (step === "password" && !externalAccount) {
-		const emailChip = (
-			<button
-				type="button"
-				onClick={() => {
-					setStep("email");
-					setPassword("");
-					setError(null);
-				}}
-				className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border border-[#747775]/60 px-3 py-1.5 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/5 dark:border-[#8e918f]/60 dark:text-[#e3e3e3] dark:hover:bg-white/10"
-			>
-				<span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#E51923]/15 text-[#E51923] dark:bg-[#ff7b82]/20 dark:text-[#ff7b82]">
-					<User className="h-3.5 w-3.5" />
-				</span>
-				<span className="truncate">{email}</span>
-				<ChevronDown className="h-4 w-4 shrink-0 opacity-70" />
-			</button>
-		);
-
-		const step2Title = displayName
-			? locale === "pt-BR"
-				? `Olá, ${displayName}`
-				: `Hi, ${displayName}`
-			: t("auth.welcome");
-
-		return (
-			<AuthShell icon={Mail} title={step2Title} description={emailChip}>
-				<SlingshotSuccessOverlay
-					open={loginSucceeded}
-					dotCount={password.length}
-					label={locale === "pt-BR" ? `Entrando no ${branding.appName}...` : `Opening ${branding.appName}...`}
-				/>
-				<form method="post" onSubmit={onPasswordSubmit} className="flex flex-col">
-					<input type="hidden" name="email" value={email} />
-
-					<SlingshotField
-						id="password"
-						name="password"
-						type="password"
-						label={t("auth.password")}
-						value={password}
-						onChange={(val) => {
-							setPassword(val);
-							if (val.length > 0 && error) setError(null);
-						}}
-						autoComplete="current-password"
-						autoFocus
-						hasError={!!error}
-						errorId="login-error"
-						rejectTrigger={passwordRejectTrigger}
-						clearOnLaunch
-						showPasswordToggle
-						status={loginSucceeded ? "success" : loading ? "checking" : error ? "error" : "idle"}
-						required
-					/>
-
-					{error && (
-						<p id="login-error" role="alert" className="mt-5 text-xs font-medium text-[#b3261e] dark:text-[#f2b8b5]">
-							{error}
-						</p>
-					)}
-
-					<div className="mt-4">
-						<TurnstileField resetSignal={turnstileReset} />
-					</div>
-
-					<div className="mt-10 flex flex-wrap items-center justify-between gap-3">
-						<Link
-							href="/forgot-password"
-							className="rounded-full px-3 py-2 text-sm font-medium text-[#E51923] transition-colors hover:bg-[#E51923]/10 dark:text-[#ff7b82] dark:hover:bg-[#ff7b82]/10"
-						>
-							{t("auth.forgotPassword")}
-						</Link>
-						<button
-							type="submit"
-							disabled={loading}
-							className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-[#E51923] px-7 text-sm font-medium text-white transition-colors hover:bg-[#cf161f] active:scale-[0.98] disabled:opacity-50"
-						>
-							{loading ? t("auth.signingIn") : t("auth.next")}
-						</button>
-					</div>
-				</form>
-			</AuthShell>
-		);
-	}
-
-	// Step 1: Email entry (Google Material 3 style)
+	// Single-screen compact responsive login (Email + Slingshot Password)
 	return (
 		<AuthShell
 			icon={Mail}
 			title={adding ? t("auth.addAnother") : t("auth.loginHeading")}
 			description={adding ? t("auth.addDescription") : t("auth.continueTo", { appName: branding.appName })}
 		>
+			<SlingshotSuccessOverlay
+				open={loginSucceeded}
+				dotCount={password.length}
+				label={locale === "pt-BR" ? `Entrando no ${branding.appName}...` : `Opening ${branding.appName}...`}
+			/>
+
 			{adding && <AppSlot app="email-client" name="provider-picker" onExternal={setExternalAccount} />}
 
-			<form onSubmit={onEmailStepSubmit} className="flex flex-col" hidden={externalAccount}>
-				<SlingshotField
+			<form method="post" onSubmit={onSubmit} className="flex flex-col gap-4" hidden={externalAccount}>
+				<CleanField
 					id="email"
 					name="email"
 					type="email"
 					label={t("auth.email")}
+					placeholder="nome@empresa.com"
 					value={email}
 					onChange={(val) => {
 						setEmail(val);
 						if (error) setError(null);
 					}}
+					inputMode="email"
 					autoComplete="username webauthn"
+					autoCapitalize="none"
+					autoCorrect="off"
+					spellCheck={false}
 					autoFocus
+					hasError={!!error && !password}
+					errorId="login-error"
+					required
+				/>
+
+				<SlingshotField
+					id="password"
+					name="password"
+					type="password"
+					label={t("auth.password")}
+					labelRight={
+						<Link
+							href="/forgot-password"
+							tabIndex={-1}
+							className="text-xs font-medium text-[#E51923] transition-colors hover:underline dark:text-[#ff7b82]"
+						>
+							{t("auth.forgotPassword")}
+						</Link>
+					}
+					value={password}
+					onChange={(val) => {
+						setPassword(val);
+						if (val.length > 0 && error) setError(null);
+					}}
+					autoComplete="current-password"
 					hasError={!!error}
 					errorId="login-error"
-					rejectTrigger={emailRejectTrigger}
-					status={loading ? "checking" : error ? "error" : "idle"}
+					rejectTrigger={passwordRejectTrigger}
+					clearOnLaunch
+					showPasswordToggle
+					status={loginSucceeded ? "success" : loading ? "checking" : error ? "error" : "idle"}
 					required
 				/>
 
 				{error && (
-					<p id="login-error" role="alert" className="mt-2.5 text-xs font-medium text-[#b3261e] dark:text-[#f2b8b5]">
+					<p id="login-error" role="alert" className="pt-1 text-xs font-medium text-[#E51923] dark:text-[#ff7b82]">
 						{error}
 					</p>
 				)}
 
-				<div className="mt-2.5">
-					<Link
-						href="/forgot-password"
-						className="inline-block rounded px-1 py-0.5 text-sm font-medium text-[#E51923] transition-colors hover:bg-[#E51923]/10 dark:text-[#ff7b82] dark:hover:bg-[#ff7b82]/10"
-					>
-						{t("auth.forgotPassword")}
-					</Link>
+				<TurnstileField resetSignal={turnstileReset} />
+
+				<button
+					type="submit"
+					disabled={loading}
+					className="mt-2 inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-[#E51923] px-6 text-[15px] font-semibold text-white shadow-[0_6px_20px_-6px_rgba(229,25,35,0.55)] transition-all hover:bg-[#cf161f] active:scale-[0.99] disabled:opacity-60"
+				>
+					{loading && (
+						<span
+							aria-hidden="true"
+							className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+						/>
+					)}
+					<span>{loading ? t("auth.signingIn") : t("auth.signIn")}</span>
+				</button>
+
+				<div className="relative my-1 flex items-center justify-center">
+					<span className="h-px flex-1 bg-black/[0.08] dark:bg-white/[0.08]" />
+					<span className="px-3 text-[11px] font-medium uppercase tracking-wider text-[#8e918f]">
+						{locale === "pt-BR" ? "ou" : "or"}
+					</span>
+					<span className="h-px flex-1 bg-black/[0.08] dark:bg-white/[0.08]" />
 				</div>
 
-				<p className="mt-8 text-sm leading-5 text-[#444746] dark:text-[#c4c7c5]">
-					{t("auth.privateWindowHint")}
-				</p>
-
-				<div className="mt-10 flex flex-wrap items-center justify-end gap-3">
-					<button
-						type="button"
-						disabled={loading}
-						onClick={() => void onPasskey()}
-						className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-medium text-[#E51923] transition-colors hover:bg-[#E51923]/10 disabled:opacity-50 dark:text-[#ff7b82] dark:hover:bg-[#ff7b82]/10"
-					>
-						<KeyRound className="h-4 w-4" />
-						{t("passkey.signIn")}
-					</button>
-					<button
-						type="submit"
-						disabled={loading}
-						className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-[#E51923] px-7 text-sm font-medium text-white transition-colors hover:bg-[#cf161f] active:scale-[0.98] disabled:opacity-50"
-					>
-						{loading ? (locale === "pt-BR" ? "Verificando..." : "Checking...") : t("auth.next")}
-					</button>
-				</div>
+				<button
+					type="button"
+					disabled={loading}
+					onClick={() => void onPasskey()}
+					className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-black/[0.1] bg-transparent px-4 text-sm font-medium text-[#1f1f1f] transition-colors hover:bg-black/[0.04] active:scale-[0.99] disabled:opacity-50 dark:border-white/[0.12] dark:text-[#e3e3e3] dark:hover:bg-white/[0.06]"
+				>
+					<KeyRound className="h-4 w-4 text-[#E51923] dark:text-[#ff7b82]" />
+					<span>{t("passkey.signIn")}</span>
+				</button>
 			</form>
 		</AuthShell>
 	);
