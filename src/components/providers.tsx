@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
+import { LoginMorphHost } from "@/components/auth/login-morph-host";
 import { useEffect, useState } from "react";
 import { clearMailboxClientState } from "@/components/mailbox-provider-utils";
 import { BrandingProvider } from "@/components/branding-provider";
@@ -84,6 +85,7 @@ export function Providers({ children, initialBranding }: { children: React.React
 				<PwaServiceWorker />
 				{children}
 				<ThemeSync />
+				<LoginMorphHost />
 				<ConfirmDialogHost />
 				<div role="status" aria-live="polite">
 					{activeNotification && (

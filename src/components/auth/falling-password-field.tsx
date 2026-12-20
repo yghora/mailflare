@@ -367,6 +367,8 @@ export function FallingPasswordField({
 	autoComplete = "current-password",
 	boxRef,
 	inputRef,
+	successOrbRef,
+	hideSuccessOrb = false,
 }: {
 	id: string;
 	name: string;
@@ -381,6 +383,8 @@ export function FallingPasswordField({
 	autoComplete?: string;
 	boxRef: RefObject<HTMLDivElement | null>;
 	inputRef: RefObject<HTMLInputElement | null>;
+	successOrbRef?: RefObject<HTMLSpanElement | null>;
+	hideSuccessOrb?: boolean;
 }) {
 	const [focused, setFocused] = useState(false);
 	const [revealed, setRevealed] = useState(false);
@@ -473,23 +477,42 @@ export function FallingPasswordField({
 					}`}
 				/>
 
-				{/* Crisp password dots (compress into the center on login success!) */}
+				<style>{`
+					@keyframes overmail-orb-squash {
+						0% { transform: scale(0.32, 0.32); opacity: 0; }
+						42% { transform: scale(1.32, 0.72); opacity: 1; }
+						72% { transform: scale(0.9, 1.1); opacity: 1; }
+						100% { transform: scale(1, 1); opacity: 1; }
+					}
+					@keyframes overmail-check-pop {
+						0% { transform: scale(0.3) rotate(-18deg); opacity: 0; }
+						65% { transform: scale(1.16) rotate(4deg); opacity: 1; }
+						100% { transform: scale(1) rotate(0deg); opacity: 1; }
+					}
+				`}</style>
+
+				{/* Crisp password dots: deliberately glide into center & fuse before fading */}
 				{(isMasked || isSuccess) && chars.length > 0 && (
 					<div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
 						{chars.map((ch, idx) => {
 							const x = isSuccess ? centerX - DOT_RADIUS : 16 + idx * spacing;
 							const isPeeking = !isSuccess && peekIndex === idx;
+							const staggerMs = isSuccess ? Math.min(idx * 14, 140) : 0;
 							return (
 								<span
 									key={idx}
 									style={{
-										transform: `translate3d(${x.toFixed(1)}px, ${isPeeking ? "16" : "22"}px, 0) scale(${isSuccess ? 0.35 : 1})`,
+										transform: `translate3d(${x.toFixed(1)}px, ${isPeeking ? "16" : "22"}px, 0) scale(${isSuccess ? 0.85 : 1})`,
 										opacity: isSuccess ? 0 : 1,
+										transitionProperty: "transform, opacity",
+										transitionDuration: isSuccess ? "440ms, 130ms" : "180ms, 180ms",
+										transitionDelay: isSuccess ? `${staggerMs}ms, ${370 + Math.round(staggerMs * 0.4)}ms` : "0ms, 0ms",
+										transitionTimingFunction: "cubic-bezier(0.22, 0.86, 0.36, 1), ease-out",
 									}}
 									className={
 										isPeeking
-											? "absolute top-0 left-0 text-base font-medium leading-none text-[#1f1f1f] transition-all duration-200 dark:text-[#ffffff]"
-											: "absolute top-0 left-0 h-[7.5px] w-[7.5px] rounded-full bg-[#1f1f1f] transition-all duration-300 ease-out dark:bg-[#ffffff]"
+											? "absolute top-0 left-0 text-base font-medium leading-none text-[#1f1f1f] dark:text-[#ffffff]"
+											: "absolute top-0 left-0 h-[7.5px] w-[7.5px] rounded-full bg-[#1f1f1f] dark:bg-[#ffffff]"
 									}
 								>
 									{isPeeking ? ch : null}
@@ -517,17 +540,32 @@ export function FallingPasswordField({
 					/>
 				)}
 
-				{/* Corporate centered checkmark badge inside the password box on success (ESSE.mp4 Frames 064–069!) */}
-				<div
-					aria-hidden={!isSuccess}
-					className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center transition-all duration-300 ease-out ${
-						isSuccess ? "scale-100 opacity-100" : "scale-50 opacity-0"
-					}`}
-				>
-					<span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#16a34a] text-[#ffffff] shadow-[0_2px_10px_rgba(22,163,74,0.45)] dark:bg-[#ffffff] dark:text-[#0e0f11] dark:shadow-[0_0_16px_rgba(255,255,255,0.4)]">
-						<Check className="h-3.5 w-3.5 stroke-[3]" />
-					</span>
-				</div>
+				{/* Merged squashed orb + crisp checkmark badge inside the password box on success */}
+				{isSuccess && (
+					<div
+						aria-hidden="true"
+						className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center ${
+							hideSuccessOrb ? "opacity-0" : "opacity-100"
+						}`}
+					>
+						<span
+							ref={successOrbRef}
+							style={{
+								animation: "overmail-orb-squash 380ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both",
+							}}
+							className="flex h-7 w-7 items-center justify-center rounded-full bg-[#16a34a] text-[#ffffff] shadow-[0_2px_12px_rgba(22,163,74,0.45)] dark:bg-[#ffffff] dark:text-[#0e0f11] dark:shadow-[0_0_18px_rgba(255,255,255,0.45)]"
+						>
+							<span
+								style={{
+									animation: "overmail-check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) 520ms both",
+								}}
+								className="flex items-center justify-center"
+							>
+								<Check className="h-4 w-4 stroke-[3]" />
+							</span>
+						</span>
+					</div>
+				)}
 
 				{/* Inline show/hide password eye icon */}
 				<button

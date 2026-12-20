@@ -6,6 +6,7 @@ import { useLanguage } from "@/components/language-provider";
 import { PageLoadingContext } from "@/components/page-loading";
 import { RouteLoadingBar } from "@/components/route-loading-bar";
 import { RouteSkeleton } from "@/components/route-skeleton";
+import { dispatchSplashState } from "@/components/auth/login-morph-host";
 import type { LoadingTransitionProps } from "./loading-transition-types";
 
 const MINIMUM_LOADING_TIME = 600;
@@ -117,6 +118,10 @@ export function LoadingTransition({ children, ready }: LoadingTransitionProps) {
 			window.clearTimeout(revealTimer);
 		};
 	}, [canComplete, showInitialLoader, startedAt]);
+
+	useEffect(() => {
+		dispatchSplashState({ visible: loaderVisible, contentReady: contentVisible });
+	}, [loaderVisible, contentVisible]);
 
 	const showTopLoadingBar = initialLoadComplete && (!ready || visibleLoads > 0);
 

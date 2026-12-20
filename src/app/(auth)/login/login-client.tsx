@@ -22,6 +22,7 @@ import {
 	useFallingDotsPhysics,
 	type LoginPhase,
 } from "@/components/auth/falling-password-field";
+import { dispatchLoginMorph } from "@/components/auth/login-morph-host";
 import { TurnstileField } from "@/components/auth/turnstile";
 import { authErrorText } from "@/lib/auth/error-messages";
 import { isPasskeyCancellation } from "@/lib/auth/webauthn/browser-errors";
@@ -118,6 +119,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const cardRef = useRef<HTMLElement | null>(null);
 	const passwordBoxRef = useRef<HTMLDivElement | null>(null);
 	const passwordInputRef = useRef<HTMLInputElement | null>(null);
+	const successOrbRef = useRef<HTMLSpanElement | null>(null);
 	const submitBtnRef = useRef<HTMLButtonElement | null>(null);
 	const secondaryBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -125,6 +127,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const [password, setPassword] = useState("");
 	const [phase, setPhase] = useState<LoginPhase>("idle");
 	const [exiting, setExiting] = useState(false);
+	const [morphing, setMorphing] = useState(false);
 	const [shakeKey, setShakeKey] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const [turnstileReset, setTurnstileReset] = useState(0);
@@ -152,6 +155,36 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			router.refresh();
 		},
 		[router],
+	);
+
+	const launchSuccessMorph = useCallback(
+		(redirect?: string, holdMs = 1180) => {
+			if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+				finish(redirect);
+				return;
+			}
+			window.setTimeout(() => {
+				const orbRect = successOrbRef.current?.getBoundingClientRect();
+				const cardRect = cardRef.current?.getBoundingClientRect();
+				const x = orbRect
+					? orbRect.left + orbRect.width / 2
+					: cardRect
+						? cardRect.left + cardRect.width / 2
+						: window.innerWidth / 2;
+				const y = orbRect
+					? orbRect.top + orbRect.height / 2
+					: cardRect
+						? cardRect.top + cardRect.height / 2
+						: window.innerHeight / 2;
+				const size = orbRect ? orbRect.width : 28;
+				setMorphing(true);
+				setExiting(true);
+				dispatchLoginMorph({ x, y, size, iconUrl: branding.iconUrl });
+			}, holdMs);
+			// Navigate in the background while the orb is lifting & spinning into the Overmail logo.
+			window.setTimeout(() => finish(redirect), holdMs + 160);
+		},
+		[branding.iconUrl, finish],
 	);
 
 	// Offer saved passkeys through the browser's credential picker (conditional mediation).
@@ -200,8 +233,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			}
 			clearAllDots();
 			setPhase("right");
-			window.setTimeout(() => setExiting(true), 620);
-			window.setTimeout(() => finish(data.redirect), 900);
+			launchSuccessMorph(data.redirect, 760);
 		} catch (err) {
 			setError(isPasskeyCancellation(err) ? t("authError.passkeyCancelled") : t("authError.passkeyUnavailable"));
 			setPhase("idle");
@@ -224,7 +256,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				setPhase("idle");
 				return;
 			}
-			finish(data.redirect);
+			launchSuccessMorph(data.redirect, 0);
 		} catch (err) {
 			setError(isPasskeyCancellation(err) ? t("authError.passkeyCancelled") : t("authError.passkeyUnavailable"));
 			setPhase("idle");
@@ -291,8 +323,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			}
 			clearAllDots();
 			setPhase("right");
-			window.setTimeout(() => setExiting(true), 680);
-			window.setTimeout(() => finish(data.redirect), 960);
+			launchSuccessMorph(data.redirect, 1180);
 		} catch (err) {
 			setError(
 				err instanceof DOMException && err.name === "TimeoutError"
@@ -322,7 +353,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				setPhase("idle");
 				return;
 			}
-			finish(data.redirect);
+			launchSuccessMorph(data.redirect, 0);
 		} catch {
 			setError(t("auth.loginUnreachable"));
 			setPhase("idle");
@@ -494,6 +525,8 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 					errorId="login-error"
 					boxRef={passwordBoxRef}
 					inputRef={passwordInputRef}
+					successOrbRef={successOrbRef}
+					hideSuccessOrb={morphing}
 					required
 				/>
 
