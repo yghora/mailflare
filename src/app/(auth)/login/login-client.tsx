@@ -119,11 +119,13 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const passwordBoxRef = useRef<HTMLDivElement | null>(null);
 	const passwordInputRef = useRef<HTMLInputElement | null>(null);
 	const submitBtnRef = useRef<HTMLButtonElement | null>(null);
+	const secondaryBtnRef = useRef<HTMLButtonElement | null>(null);
 
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [phase, setPhase] = useState<LoginPhase>("idle");
 	const [exiting, setExiting] = useState(false);
+	const [shakeKey, setShakeKey] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const [turnstileReset, setTurnstileReset] = useState(0);
 
@@ -140,6 +142,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		cardRef,
 		passwordBoxRef,
 		submitBtnRef,
+		secondaryBtnRef,
 	});
 
 	const finish = useCallback(
@@ -267,8 +270,9 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			if (!ok) {
 				setError(authErrorText(data.code, t, "auth.loginFailed"));
 				setPhase("wrong");
-				// Drop the password dots onto the submit button -> roll off -> settle on card bottom!
-				dropDots(attemptLen);
+				setShakeKey((value) => value + 1);
+				// Wait one frame after error layout expands so Floor 1 & Floor 2 button rects are exact!
+				requestAnimationFrame(() => dropDots(attemptLen));
 				setPassword("");
 				setTurnstileReset((value) => value + 1);
 				if (!isTouchScreen()) {
@@ -427,6 +431,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			cardRef={cardRef}
 			cardOverlay={<FallenDotsOverlay dots={dots} />}
 			exiting={exiting}
+			shakeKey={shakeKey}
 		>
 			{adding && <AppSlot app="email-client" name="provider-picker" onExternal={setExternalAccount} />}
 
@@ -509,6 +514,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				</div>
 
 				<button
+					ref={secondaryBtnRef}
 					type="button"
 					disabled={loading || phase === "right"}
 					onClick={() => void onPasskey()}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBranding } from "@/components/branding-provider";
 import { useLanguage } from "@/components/language-provider";
 import { LanguageSelector } from "@/components/language-selector";
@@ -17,9 +17,11 @@ export function AuthShell({
 	cardRef,
 	cardOverlay,
 	exiting = false,
+	shakeKey = 0,
 }: AuthShellProps) {
 	const branding = useBranding();
 	const { t } = useLanguage();
+	const internalCardRef = useRef<HTMLElement | null>(null);
 	const [iconUrl, setIconUrl] = useState(branding.iconUrl);
 	const [iconFailed, setIconFailed] = useState(false);
 	const [brandingIconUrl, setBrandingIconUrl] = useState(branding.iconUrl);
@@ -31,6 +33,34 @@ export function AuthShell({
 		setIconFailed(false);
 	}
 
+	// Trigger a crisp, dampened horizontal shake on the login card whenever `shakeKey` increments.
+	useEffect(() => {
+		if (!shakeKey) return;
+		if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+		const el = cardRef?.current ?? internalCardRef.current;
+		if (!el || typeof el.animate !== "function") return;
+		el.animate(
+			[
+				{ transform: "translate3d(0, 0, 0)" },
+				{ transform: "translate3d(-9px, 0, 0)", offset: 0.14 },
+				{ transform: "translate3d(8px, 0, 0)", offset: 0.28 },
+				{ transform: "translate3d(-6px, 0, 0)", offset: 0.44 },
+				{ transform: "translate3d(5px, 0, 0)", offset: 0.6 },
+				{ transform: "translate3d(-2.5px, 0, 0)", offset: 0.76 },
+				{ transform: "translate3d(1.5px, 0, 0)", offset: 0.9 },
+				{ transform: "translate3d(0, 0, 0)" },
+			],
+			{ duration: 420, easing: "cubic-bezier(0.36, 0.07, 0.19, 0.97)" },
+		);
+	}, [shakeKey, cardRef]);
+
+	const setMainRef = (node: HTMLElement | null) => {
+		internalCardRef.current = node;
+		if (cardRef) {
+			(cardRef as { current: HTMLElement | null }).current = node;
+		}
+	};
+
 	return (
 		<div className="flex min-h-dvh flex-col items-center justify-center bg-[#f0f4f9] px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#1f1f1f] sm:px-6 sm:py-8 dark:bg-[#141517] dark:text-[#e3e3e3]">
 			<div
@@ -39,7 +69,7 @@ export function AuthShell({
 				}`}
 			>
 				<main
-					ref={cardRef}
+					ref={setMainRef}
 					className="relative flex flex-col overflow-visible rounded-[22px] border border-black/[0.08] bg-[#ffffff] p-6 shadow-[0_20px_50px_-24px_rgba(0,0,0,0.22)] sm:p-8 dark:border-[#ffffff]/[0.09] dark:bg-[#0e0f11] dark:shadow-[0_24px_64px_-24px_rgba(0,0,0,0.75)]"
 				>
 					{/* Card-relative physics overlay (e.g. falling password dots) */}

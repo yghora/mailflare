@@ -13,7 +13,10 @@ export type FallenDot = {
 	vy: number;
 	delay: number;
 	released: boolean;
-	onButton: boolean;
+	/** 0 = falling from input, 1 = rolling on Floor 1 (Submit), 2 = rolling on Floor 2 (Passkey), 3 = on card floor */
+	floor: 0 | 1 | 2 | 3;
+	friction: number;
+	rollSpeed: number;
 	settled: boolean;
 	consuming: boolean;
 	scale: number;
@@ -34,21 +37,24 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Hook that drives the 60fps Falling Password rigid-body physics inside the login card:
- * 1. On wrong password, dots drop right-to-left out of the password box.
- * 2. They land on the top edge of the Submit button, bounce softly, and roll right.
- * 3. Rolling off the right edge of the button, they fall down the right margin,
- *    bounce off the card's inner right wall, and roll/settle neatly along the bottom border of the card.
- * 4. As the user types a new password, each keystroke consumes one resting dot from the bottom of the card!
+ * Hook that drives the 60fps two-tier Falling Password rigid-body physics inside the login card:
+ * 1. On wrong password, the card shakes and dots drop right-to-left out of the password box.
+ * 2. Floor 1 (Submit button): dots bounce on the top edge of "Entrar", roll right, and tumble off its right edge.
+ * 3. Floor 2 (Secondary / Passkey button): bouncing off the right wall, dots land on top of the Passkey button,
+ *    roll leftward across it, and tumble off its left edge onto the card's bottom border.
+ * 4. Card floor: dots bounce and scatter organically along the bottom border without clumping rigidly.
+ * 5. As the user types a new password, each keystroke consumes one resting dot smoothly!
  */
 export function useFallingDotsPhysics({
 	cardRef,
 	passwordBoxRef,
 	submitBtnRef,
+	secondaryBtnRef,
 }: {
 	cardRef: RefObject<HTMLElement | null>;
 	passwordBoxRef: RefObject<HTMLDivElement | null>;
 	submitBtnRef: RefObject<HTMLButtonElement | null>;
+	secondaryBtnRef?: RefObject<HTMLButtonElement | null>;
 }) {
 	const [dots, setDots] = useState<FallenDot[]>([]);
 	const dotsRef = useRef<FallenDot[]>([]);
@@ -61,7 +67,7 @@ export function useFallingDotsPhysics({
 		lastTimeRef.current = performance.now();
 
 		const tick = (now: number) => {
-			const dt = Math.min(0.032, Math.max(0.001, (now - lastTimeRef.current) / 1000));
+			const dt = Math.min(0.028, Math.max(0.001, (now - lastTimeRef.current) / 1000));
 			lastTimeRef.current = now;
 
 			const cardEl = cardRef.current;
@@ -73,15 +79,19 @@ export function useFallingDotsPhysics({
 
 			const cardRect = cardEl.getBoundingClientRect();
 			const btnRect = btnEl.getBoundingClientRect();
+			const secRect = secondaryBtnRef?.current?.getBoundingClientRect() ?? null;
 
 			const cardW = cardRect.width;
 			const cardH = cardRect.height;
 			const btnLeft = btnRect.left - cardRect.left;
 			const btnRight = btnRect.right - cardRect.left;
 			const btnTop = btnRect.top - cardRect.top;
-			const floorY = cardH; // rests directly on the bottom border line of the card!
-			const leftWall = 18;
-			const rightWall = cardW - 10;
+			const secLeft = secRect ? secRect.left - cardRect.left : btnLeft;
+			const secRight = secRect ? secRect.right - cardRect.left : btnRight;
+			const secTop = secRect ? secRect.top - cardRect.top : null;
+			const floorY = cardH; // rests directly on the bottom border line of the card
+			const leftWall = 16;
+			const rightWall = cardW - 9;
 
 			let anyMoving = false;
 			const list = dotsRef.current;
@@ -92,8 +102,8 @@ export function useFallingDotsPhysics({
 
 				// Consuming animation: smoothly shrink & fade out when user types a new char
 				if (d.consuming) {
-					d.scale = Math.max(0, d.scale - dt * 5.8);
-					d.opacity = Math.max(0, d.opacity - dt * 5.8);
+					d.scale = Math.max(0, d.scale - dt * 6.4);
+					d.opacity = Math.max(0, d.opacity - dt * 6.4);
 					if (d.opacity > 0.02) {
 						surviving.push(d);
 						anyMoving = true;
@@ -106,8 +116,8 @@ export function useFallingDotsPhysics({
 					d.delay -= dt;
 					if (d.delay <= 0) {
 						d.released = true;
-						d.vy = 25;
-						d.vx = 28 + Math.random() * 24;
+						d.vy = 40;
+						d.vx = 52 + (d.id % 5) * 10;
 					}
 					surviving.push(d);
 					anyMoving = true;
@@ -115,48 +125,79 @@ export function useFallingDotsPhysics({
 				}
 
 				if (!d.settled) {
-					d.vy += 1720 * dt; // crisp natural gravity
+					const prevY = d.y;
+					d.vy += 1860 * dt; // snappy, lively gravity
 					d.x += d.vx * dt;
 					d.y += d.vy * dt;
 
-					// 1. Collision with top edge of the Submit button (shelf!)
-					const overButton = d.x >= btnLeft - 2 && d.x <= btnRight + 3;
-					if (overButton && d.y + DOT_RADIUS >= btnTop && d.y - DOT_RADIUS < btnTop + 14 && d.vy >= 0) {
+					// 1. FLOOR 1 — Top edge of the Submit button (rolls RIGHT -> tumbles off right edge)
+					const overBtn1 = d.x >= btnLeft - 2 && d.x <= btnRight + 3;
+					if (
+						d.floor <= 1 &&
+						overBtn1 &&
+						d.vy >= 0 &&
+						prevY + DOT_RADIUS <= btnTop + 14 &&
+						d.y + DOT_RADIUS >= btnTop
+					) {
 						d.y = btnTop - DOT_RADIUS;
-						if (d.vy > 85) {
-							d.vy = -d.vy * 0.34;
-						} else {
-							d.vy = 0;
-						}
-						d.onButton = true;
-						// Gentle rightward roll across the top of the button
-						d.vx = Math.max(d.vx, 155 + (i % 4) * 16);
-					} else if (d.onButton && !overButton) {
-						// Just rolled off the right cliff of the Submit button!
-						d.onButton = false;
-						d.vx = Math.min(d.vx, 130);
+						d.vy = d.vy > 80 ? -d.vy * 0.36 : 0;
+						d.floor = 1;
+						d.vx = Math.max(d.vx, d.rollSpeed);
+					} else if (d.floor === 1 && !overBtn1) {
+						// Just rolled off the right cliff of Floor 1 -> drop toward Floor 2!
+						d.floor = 2;
+						d.vx = Math.min(d.vx, 145);
 					}
 
-					// 2. Bounce off the right inner wall of the card (redirects leftward onto card floor)
+					// 2. Right inner wall of card -> bounce cleanly leftward onto Floor 2 or card floor
 					if (d.x + DOT_RADIUS >= rightWall) {
 						d.x = rightWall - DOT_RADIUS;
-						d.vx = -(115 + Math.random() * 95);
-					}
-					if (d.x - DOT_RADIUS <= leftWall) {
-						d.x = leftWall + DOT_RADIUS;
-						d.vx = Math.abs(d.vx) * 0.5;
+						if (secTop !== null && d.y < secTop + 6) {
+							// Rebound leftward onto Floor 2 (Passkey button top)
+							d.vx = -(d.rollSpeed * 0.92);
+							d.vy = Math.min(d.vy, 65);
+						} else {
+							d.vx = -Math.max(95, Math.abs(d.vx) * 0.72);
+						}
 					}
 
-					// 3. Landing on the bottom border line of the card!
+					// 3. FLOOR 2 — Top edge of the Secondary (Passkey) button (rolls LEFT -> tumbles off left edge)
+					if (secTop !== null && d.floor === 2) {
+						const overBtn2 = d.x >= secLeft - 3 && d.x <= secRight + 3;
+						if (
+							overBtn2 &&
+							d.vy >= 0 &&
+							prevY + DOT_RADIUS <= secTop + 14 &&
+							d.y + DOT_RADIUS >= secTop
+						) {
+							d.y = secTop - DOT_RADIUS;
+							d.vy = d.vy > 75 ? -d.vy * 0.34 : 0;
+							// Keep crisp leftward momentum across Floor 2
+							d.vx = Math.min(d.vx, -(d.rollSpeed * 0.88));
+						} else if (d.x < secLeft - 3 && d.y > secTop - 4) {
+							// Rolled off the left cliff of Floor 2 -> drop to card bottom border!
+							d.floor = 3;
+							d.vx = Math.max(d.vx, -135);
+						}
+					}
+
+					// 4. Left inner wall of card -> gentle bounce rightward along card bottom
+					if (d.x - DOT_RADIUS <= leftWall) {
+						d.x = leftWall + DOT_RADIUS;
+						d.vx = Math.max(70, Math.abs(d.vx) * 0.65);
+					}
+
+					// 5. CARD FLOOR — Landing on the bottom border line of the card!
 					if (d.y >= floorY) {
 						d.y = floorY;
-						if (Math.abs(d.vy) > 70) {
-							d.vy = -d.vy * 0.32;
-							d.vx *= 0.86;
+						d.floor = 3;
+						if (Math.abs(d.vy) > 65) {
+							d.vy = -d.vy * 0.35;
+							d.vx *= 0.9;
 						} else {
 							d.vy = 0;
-							d.vx *= Math.pow(0.14, dt); // smooth rolling friction
-							if (Math.abs(d.vx) < 6) {
+							d.vx *= Math.pow(d.friction, dt); // individualized rolling friction for natural scatter
+							if (Math.abs(d.vx) < 7) {
 								d.vx = 0;
 								d.settled = true;
 							}
@@ -169,19 +210,28 @@ export function useFallingDotsPhysics({
 				surviving.push(d);
 			}
 
-			// 4. Gentle 1D ball-to-ball collision resolution along the bottom card border so dots line up cleanly
-			const floorDots = surviving.filter((d) => !d.consuming && d.released && Math.abs(d.y - floorY) < 2);
+			// 6. Elastic 1D ball-to-ball collision along the bottom card border so dots scatter naturally (no rigid clump!)
+			const floorDots = surviving.filter((d) => !d.consuming && d.released && Math.abs(d.y - floorY) < 3);
 			for (let a = 0; a < floorDots.length; a++) {
 				for (let b = a + 1; b < floorDots.length; b++) {
 					const da = floorDots[a];
 					const db = floorDots[b];
 					const dx = db.x - da.x;
-					const minDist = DOT_DIAMETER + 1.4;
+					const minDist = DOT_DIAMETER + 2.2;
 					if (Math.abs(dx) < minDist) {
-						const push = (minDist - Math.abs(dx)) * 0.5;
+						const push = (minDist - Math.abs(dx)) * 0.52;
 						const dir = dx >= 0 ? 1 : -1;
 						da.x = Math.max(leftWall, Math.min(rightWall - DOT_RADIUS, da.x - dir * push));
 						db.x = Math.max(leftWall, Math.min(rightWall - DOT_RADIUS, db.x + dir * push));
+						// Exchange a bit of momentum on contact so rolling dots nudge resting dots realistically
+						const relVx = da.vx - db.vx;
+						if (relVx * dir > 0) {
+							const impulse = relVx * 0.55;
+							da.vx -= impulse;
+							db.vx += impulse;
+							da.settled = false;
+							db.settled = false;
+						}
 						if (Math.abs(push) > 0.15) anyMoving = true;
 					}
 				}
@@ -206,7 +256,7 @@ export function useFallingDotsPhysics({
 		};
 	}, []);
 
-	/** Drops `count` dots right-to-left out of the password input onto the submit button & card bottom. */
+	/** Drops `count` dots right-to-left out of the password input across both button tiers & onto the card bottom. */
 	const dropDots = (count: number) => {
 		if (prefersReducedMotion()) return;
 		const cardEl = cardRef.current;
@@ -225,15 +275,19 @@ export function useFallingDotsPhysics({
 		const spawned: FallenDot[] = Array.from({ length: capped }).map((_, idx) => {
 			// Rightmost dot releases first (delay 0), wave sweeps right -> left!
 			const reverseIdx = capped - 1 - idx;
+			const speedJitter = (idx % 5) * 18 + Math.random() * 24;
 			return {
 				id: ++dotIdRef.current,
 				x: startLeft + idx * spacing + DOT_RADIUS,
 				y: startY,
 				vx: 0,
 				vy: 0,
-				delay: reverseIdx * 0.028,
+				delay: reverseIdx * 0.032,
 				released: false,
-				onButton: false,
+				floor: 0,
+				// Varied rolling friction so dots settle organically spread across the bottom edge
+				friction: 0.14 + Math.random() * 0.28,
+				rollSpeed: 180 + speedJitter,
 				settled: false,
 				consuming: false,
 				scale: 1,
@@ -525,13 +579,13 @@ export function SlotSubmitButton({
 					: "bg-[#E51923] text-[#ffffff] shadow-[0_6px_20px_-6px_rgba(229,25,35,0.5)] hover:bg-[#cf161f] disabled:opacity-80"
 			}`}
 		>
-			<span className="relative flex h-6 w-full items-center justify-center">
+			<span className="relative flex h-6 w-full items-center justify-center overflow-hidden">
 				{/* Slot 0: Idle ("Entrar") */}
 				<span
-					className={`absolute inset-0 flex items-center justify-center transition-all duration-250 ease-out ${
+					className={`absolute inset-0 flex items-center justify-center transition-all duration-200 ease-out ${
 						activeSlot === 0
 							? "translate-y-0 opacity-100"
-							: "-translate-y-5 opacity-0"
+							: "-translate-y-7 opacity-0"
 					}`}
 				>
 					{idleLabel}
@@ -539,12 +593,12 @@ export function SlotSubmitButton({
 
 				{/* Slot 1: Checking ("[spinner] Entrando...") */}
 				<span
-					className={`absolute inset-0 flex items-center justify-center gap-2 transition-all duration-250 ease-out ${
+					className={`absolute inset-0 flex items-center justify-center gap-2 transition-all duration-200 ease-out ${
 						activeSlot === 1
 							? "translate-y-0 opacity-100"
 							: activeSlot < 1
-								? "translate-y-5 opacity-0"
-								: "-translate-y-5 opacity-0"
+								? "translate-y-7 opacity-0"
+								: "-translate-y-7 opacity-0"
 					}`}
 				>
 					<span
@@ -556,10 +610,10 @@ export function SlotSubmitButton({
 
 				{/* Slot 2: Success ("Bem-vindo de volta") */}
 				<span
-					className={`absolute inset-0 flex items-center justify-center transition-all duration-250 ease-out ${
+					className={`absolute inset-0 flex items-center justify-center transition-all duration-200 ease-out ${
 						activeSlot === 2
 							? "translate-y-0 opacity-100"
-							: "translate-y-5 opacity-0"
+							: "translate-y-7 opacity-0"
 					}`}
 				>
 					{doneLabel}

@@ -19,4 +19,6 @@ export type AuthShellProps = {
 	cardOverlay?: ReactNode;
 	/** Smoothly fades and scales the card out when transitioning to the app on login success. */
 	exiting?: boolean;
+	/** Increment to trigger a crisp horizontal shake on the card (e.g. wrong password). */
+	shakeKey?: number;
 };
