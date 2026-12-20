@@ -33,24 +33,20 @@ export function AuthShell({
 		setIconFailed(false);
 	}
 
-	// Trigger a wide, deliberate physical shake on the login card whenever `shakeKey` increments.
+	// Trigger a wide, deliberate CSS keyframe shake on the login card whenever `shakeKey` increments.
+	// Uses a global CSS keyframe class + forced reflow for 100% reliability on iOS Safari / WebKit.
 	useEffect(() => {
 		if (!shakeKey) return;
-		if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
 		const el = cardRef?.current ?? internalCardRef.current;
-		if (!el || typeof el.animate !== "function") return;
-		el.animate(
-			[
-				{ transform: "translate3d(0, 0, 0) rotate(0deg)" },
-				{ transform: "translate3d(-16px, 0, 0) rotate(-1.1deg)", offset: 0.16 },
-				{ transform: "translate3d(14px, 0, 0) rotate(0.95deg)", offset: 0.34 },
-				{ transform: "translate3d(-10px, 0, 0) rotate(-0.65deg)", offset: 0.52 },
-				{ transform: "translate3d(7px, 0, 0) rotate(0.4deg)", offset: 0.7 },
-				{ transform: "translate3d(-3px, 0, 0) rotate(-0.18deg)", offset: 0.86 },
-				{ transform: "translate3d(0, 0, 0) rotate(0deg)" },
-			],
-			{ duration: 680, easing: "cubic-bezier(0.45, 0.05, 0.55, 0.95)" },
-		);
+		if (!el) return;
+		el.classList.remove("overmail-card-shaking");
+		// Force reflow so rapid consecutive wrong-password attempts re-trigger the keyframe cleanly.
+		void el.offsetWidth;
+		el.classList.add("overmail-card-shaking");
+		const clear = window.setTimeout(() => {
+			el.classList.remove("overmail-card-shaking");
+		}, 720);
+		return () => window.clearTimeout(clear);
 	}, [shakeKey, cardRef]);
 
 	const setMainRef = (node: HTMLElement | null) => {

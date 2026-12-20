@@ -31,11 +31,6 @@ export function isTouchScreen(): boolean {
 	return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches === true;
 }
 
-function prefersReducedMotion(): boolean {
-	if (typeof window === "undefined") return false;
-	return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-}
-
 /**
  * Hook that drives the 60fps two-tier Falling Password rigid-body physics inside the login card:
  * 1. On wrong password, the card shakes and dots drop right-to-left out of the password box.
@@ -258,7 +253,6 @@ export function useFallingDotsPhysics({
 
 	/** Drops `count` dots right-to-left out of the password input across both button tiers & onto the card bottom. */
 	const dropDots = (count: number) => {
-		if (prefersReducedMotion()) return;
 		const cardEl = cardRef.current;
 		const boxEl = passwordBoxRef.current;
 		if (!cardEl || !boxEl) return;
@@ -389,9 +383,28 @@ export function FallingPasswordField({
 	const [focused, setFocused] = useState(false);
 	const [revealed, setRevealed] = useState(false);
 	const [peekIndex, setPeekIndex] = useState<number | null>(null);
+	const [converging, setConverging] = useState(false);
 	const [boxWidth, setBoxWidth] = useState(360);
 	const prevLenRef = useRef(value.length);
 	const peekTimerRef = useRef<number | null>(null);
+
+	// 2-frame RAF trigger ensures iOS Safari always commits initial dot positions before transitioning to center.
+	useEffect(() => {
+		if (phase !== "right") {
+			setConverging(false);
+			return;
+		}
+		let raf2 = 0;
+		const raf1 = requestAnimationFrame(() => {
+			raf2 = requestAnimationFrame(() => {
+				setConverging(true);
+			});
+		});
+		return () => {
+			cancelAnimationFrame(raf1);
+			if (raf2) cancelAnimationFrame(raf2);
+		};
+	}, [phase]);
 
 	useEffect(() => {
 		const el = boxRef.current;
@@ -472,41 +485,28 @@ export function FallingPasswordField({
 					aria-describedby={hasError ? errorId : undefined}
 					className={`relative z-10 h-full w-full bg-transparent pr-11 pl-4 text-base outline-none ${
 						isMasked || isSuccess
-							? "text-transparent caret-transparent selection:bg-transparent"
+							? "overmail-masked-password text-transparent caret-transparent selection:bg-transparent"
 							: "text-[#1f1f1f] dark:text-[#f3f4f6]"
 					}`}
 				/>
-
-				<style>{`
-					@keyframes overmail-orb-squash {
-						0% { transform: scale(0.32, 0.32); opacity: 0; }
-						42% { transform: scale(1.32, 0.72); opacity: 1; }
-						72% { transform: scale(0.9, 1.1); opacity: 1; }
-						100% { transform: scale(1, 1); opacity: 1; }
-					}
-					@keyframes overmail-check-pop {
-						0% { transform: scale(0.3) rotate(-18deg); opacity: 0; }
-						65% { transform: scale(1.16) rotate(4deg); opacity: 1; }
-						100% { transform: scale(1) rotate(0deg); opacity: 1; }
-					}
-				`}</style>
 
 				{/* Crisp password dots: deliberately glide into center & fuse before fading */}
 				{(isMasked || isSuccess) && chars.length > 0 && (
 					<div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
 						{chars.map((ch, idx) => {
-							const x = isSuccess ? centerX - DOT_RADIUS : 16 + idx * spacing;
+							const x = converging ? centerX - DOT_RADIUS : 16 + idx * spacing;
 							const isPeeking = !isSuccess && peekIndex === idx;
-							const staggerMs = isSuccess ? Math.min(idx * 14, 140) : 0;
+							const staggerMs = converging ? Math.min(idx * 14, 140) : 0;
 							return (
 								<span
 									key={idx}
 									style={{
-										transform: `translate3d(${x.toFixed(1)}px, ${isPeeking ? "16" : "22"}px, 0) scale(${isSuccess ? 0.85 : 1})`,
-										opacity: isSuccess ? 0 : 1,
+										transform: `translate3d(${x.toFixed(1)}px, ${isPeeking ? "16" : "22"}px, 0) scale(${converging ? 0.85 : 1})`,
+										opacity: converging ? 0 : 1,
+										willChange: "transform, opacity",
 										transitionProperty: "transform, opacity",
-										transitionDuration: isSuccess ? "440ms, 130ms" : "180ms, 180ms",
-										transitionDelay: isSuccess ? `${staggerMs}ms, ${370 + Math.round(staggerMs * 0.4)}ms` : "0ms, 0ms",
+										transitionDuration: converging ? "440ms, 130ms" : "180ms, 180ms",
+										transitionDelay: converging ? `${staggerMs}ms, ${370 + Math.round(staggerMs * 0.4)}ms` : "0ms, 0ms",
 										transitionTimingFunction: "cubic-bezier(0.22, 0.86, 0.36, 1), ease-out",
 									}}
 									className={
@@ -550,17 +550,9 @@ export function FallingPasswordField({
 					>
 						<span
 							ref={successOrbRef}
-							style={{
-								animation: "overmail-orb-squash 380ms cubic-bezier(0.22, 1, 0.36, 1) 360ms both",
-							}}
-							className="flex h-7 w-7 items-center justify-center rounded-full bg-[#16a34a] text-[#ffffff] shadow-[0_2px_12px_rgba(22,163,74,0.45)] dark:bg-[#ffffff] dark:text-[#0e0f11] dark:shadow-[0_0_18px_rgba(255,255,255,0.45)]"
+							className="overmail-orb-squash flex h-7 w-7 items-center justify-center rounded-full bg-[#16a34a] text-[#ffffff] shadow-[0_2px_12px_rgba(22,163,74,0.45)] dark:bg-[#ffffff] dark:text-[#0e0f11] dark:shadow-[0_0_18px_rgba(255,255,255,0.45)]"
 						>
-							<span
-								style={{
-									animation: "overmail-check-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) 520ms both",
-								}}
-								className="flex items-center justify-center"
-							>
+							<span className="overmail-check-pop flex items-center justify-center">
 								<Check className="h-4 w-4 stroke-[3]" />
 							</span>
 						</span>

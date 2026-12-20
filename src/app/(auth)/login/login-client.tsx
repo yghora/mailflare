@@ -159,10 +159,6 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 
 	const launchSuccessMorph = useCallback(
 		(redirect?: string, holdMs = 1180) => {
-			if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-				finish(redirect);
-				return;
-			}
 			window.setTimeout(() => {
 				const orbRect = successOrbRef.current?.getBoundingClientRect();
 				const cardRect = cardRef.current?.getBoundingClientRect();
@@ -192,6 +188,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		let cancelled = false;
 		if (!browserSupportsWebAuthn()) return;
 		void (async () => {
+			let succeeded = false;
 			try {
 				if (!(await browserSupportsWebAuthnAutofill())) return;
 				const options = await requestPasskeyLoginOptions();
@@ -204,11 +201,16 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 				runningRef.current = true;
 				setPhase("checking");
 				const { ok, data } = await finishPasskeyLogin(options, response);
-				if (ok) finish(data.redirect);
+				if (ok) {
+					succeeded = true;
+					clearAllDots();
+					setPhase("right");
+					launchSuccessMorph(data.redirect, 760);
+				}
 			} catch {
 				// Ignore cancelled or unavailable autofill prompts on load.
 			} finally {
-				if (!cancelled) setPhase("idle");
+				if (!cancelled && !succeeded) setPhase("idle");
 			}
 		})();
 		return () => {
@@ -292,14 +294,17 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 			passwordInputRef.current?.blur();
 		}
 
+		const domPassword = passwordInputRef.current?.value ?? "";
+		const effectivePassword = password || domPassword;
+		if (!password && domPassword) setPassword(domPassword);
 		setPhase("checking");
 		setError(null);
-		const attemptLen = password.length;
+		const attemptLen = Math.max(effectivePassword.length, 6);
 
 		try {
 			const formData = new FormData(e.currentTarget);
 			formData.set("email", trimmed);
-			formData.set("password", password);
+			formData.set("password", effectivePassword);
 			const { ok, data } = await submitLogin(formData);
 			if (!ok) {
 				setError(authErrorText(data.code, t, "auth.loginFailed"));
