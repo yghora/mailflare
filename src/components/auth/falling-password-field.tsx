@@ -181,10 +181,10 @@ export function useFallingDotsPhysics({
 						}
 					}
 
-					// 4. Left inner wall of card -> gentle bounce rightward along card bottom
+					// 4. Left inner wall of card -> varied rightward rebound so dots scatter across the entire card bottom
 					if (d.x - DOT_RADIUS <= leftWall) {
 						d.x = leftWall + DOT_RADIUS;
-						d.vx = Math.max(70, Math.abs(d.vx) * 0.65);
+						d.vx = 95 + ((d.id * 43) % 210);
 					}
 
 					// 5. CARD FLOOR — Landing on the bottom border line of the card!
@@ -285,8 +285,8 @@ export function useFallingDotsPhysics({
 				delay: reverseIdx * 0.032,
 				released: false,
 				floor: 0,
-				// Varied rolling friction so dots settle organically spread across the bottom edge
-				friction: 0.14 + Math.random() * 0.28,
+				// Smooth, varied rolling friction so dots glide and scatter naturally across the bottom edge
+				friction: 0.26 + Math.random() * 0.34,
 				rollSpeed: 180 + speedJitter,
 				settled: false,
 				consuming: false,

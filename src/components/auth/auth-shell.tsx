@@ -33,7 +33,7 @@ export function AuthShell({
 		setIconFailed(false);
 	}
 
-	// Trigger a crisp, dampened horizontal shake on the login card whenever `shakeKey` increments.
+	// Trigger a wide, deliberate physical shake on the login card whenever `shakeKey` increments.
 	useEffect(() => {
 		if (!shakeKey) return;
 		if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
@@ -41,16 +41,15 @@ export function AuthShell({
 		if (!el || typeof el.animate !== "function") return;
 		el.animate(
 			[
-				{ transform: "translate3d(0, 0, 0)" },
-				{ transform: "translate3d(-9px, 0, 0)", offset: 0.14 },
-				{ transform: "translate3d(8px, 0, 0)", offset: 0.28 },
-				{ transform: "translate3d(-6px, 0, 0)", offset: 0.44 },
-				{ transform: "translate3d(5px, 0, 0)", offset: 0.6 },
-				{ transform: "translate3d(-2.5px, 0, 0)", offset: 0.76 },
-				{ transform: "translate3d(1.5px, 0, 0)", offset: 0.9 },
-				{ transform: "translate3d(0, 0, 0)" },
+				{ transform: "translate3d(0, 0, 0) rotate(0deg)" },
+				{ transform: "translate3d(-16px, 0, 0) rotate(-1.1deg)", offset: 0.16 },
+				{ transform: "translate3d(14px, 0, 0) rotate(0.95deg)", offset: 0.34 },
+				{ transform: "translate3d(-10px, 0, 0) rotate(-0.65deg)", offset: 0.52 },
+				{ transform: "translate3d(7px, 0, 0) rotate(0.4deg)", offset: 0.7 },
+				{ transform: "translate3d(-3px, 0, 0) rotate(-0.18deg)", offset: 0.86 },
+				{ transform: "translate3d(0, 0, 0) rotate(0deg)" },
 			],
-			{ duration: 420, easing: "cubic-bezier(0.36, 0.07, 0.19, 0.97)" },
+			{ duration: 680, easing: "cubic-bezier(0.45, 0.05, 0.55, 0.95)" },
 		);
 	}, [shakeKey, cardRef]);
 
