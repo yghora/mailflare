@@ -28,12 +28,16 @@ export async function submitLogin(form: FormData): Promise<{ ok: boolean; data: 
 }
 
 /** Second step: the challenge from the password step plus a TOTP or recovery code. */
-export async function submitMfaCode(challengeToken: string, code: string): Promise<{ ok: boolean; data: LoginResult }> {
+export async function submitMfaCode(
+	challengeToken: string,
+	code: string,
+	trustDevice = false,
+): Promise<{ ok: boolean; data: LoginResult }> {
 	const res = await fetch("/api/auth/mfa/verify", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		signal: AbortSignal.timeout(20_000),
-		body: JSON.stringify({ challengeToken, code }),
+		body: JSON.stringify({ challengeToken, code, trustDevice }),
 	});
 	return { ok: res.ok, data: (await persistAuthSession(res)) as LoginResult };
 }
@@ -69,7 +73,10 @@ export async function submitPasskeyLogin(): Promise<{ ok: boolean; data: LoginRe
 }
 
 /** The passkey alternative on the second-factor screen. */
-export async function submitPasskeyMfa(challengeToken: string): Promise<{ ok: boolean; data: LoginResult }> {
+export async function submitPasskeyMfa(
+	challengeToken: string,
+	trustDevice = false,
+): Promise<{ ok: boolean; data: LoginResult }> {
 	const optionsRes = await fetch("/api/auth/passkey/mfa/options", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -87,7 +94,7 @@ export async function submitPasskeyMfa(challengeToken: string): Promise<{ ok: bo
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		signal: AbortSignal.timeout(20_000),
-		body: JSON.stringify({ challengeToken, ceremonyToken: options.ceremonyToken, response }),
+		body: JSON.stringify({ challengeToken, ceremonyToken: options.ceremonyToken, response, trustDevice }),
 	});
 	return { ok: res.ok, data: (await persistAuthSession(res)) as LoginResult };
 }

@@ -11,6 +11,7 @@ import { readJsonBody } from "@/lib/http/request";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { createLoginChallenge } from "@/lib/auth/login-challenge";
 import { completeLogin } from "@/lib/auth/login-response";
+import { hasValidTrustedDeviceCookie } from "@/lib/auth/trusted-device";
 import { countPasskeys } from "@/lib/auth/webauthn/credentials";
 import { countUnusedRecoveryCodes } from "@/lib/auth/recovery-codes";
 import { authError } from "@/lib/http/auth-error";
@@ -44,9 +45,9 @@ export async function POST(request: Request) {
 	}
 	if (user.disabled || user.deletedAt) return authError("account_disabled", 403);
 
-	// The password is right but this account requires a second factor: hand
-	// back a short-lived challenge instead of a session.
-	if (user.requireSecondFactor) {
+	// The password is right but this account requires a second factor: skip MFA
+	// only when this browser already holds a valid 30-day trusted-device cookie.
+	if (user.requireSecondFactor && !(await hasValidTrustedDeviceCookie(env, request, user))) {
 		const [passkeys, recoveryCodes] = await Promise.all([
 			countPasskeys(env, user.id),
 			countUnusedRecoveryCodes(env, user.id),

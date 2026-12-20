@@ -133,6 +133,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 	const [challengeToken, setChallengeToken] = useState<string | null>(null);
 	const [methods, setMethods] = useState<string[]>([]);
 	const [code, setCode] = useState("");
+	const [trustDevice, setTrustDevice] = useState(false);
 	const runningRef = useRef(false);
 
 	// Set while another kind of account is being added: its app shows its own sign-in instead of this form.
@@ -212,11 +213,12 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		setPhase("checking");
 		setError(null);
 		try {
-			const { ok, data } = await submitPasskeyMfa(challengeToken);
+			const { ok, data } = await submitPasskeyMfa(challengeToken, trustDevice);
 			if (!ok) {
 				if (data.code === "passkey_expired") {
 					setChallengeToken(null);
 					setMethods([]);
+					setTrustDevice(false);
 				}
 				setError(authErrorText(data.code, t, "passkey.loginFailed"));
 				setPhase("idle");
@@ -308,12 +310,13 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 		setPhase("checking");
 		setError(null);
 		try {
-			const { ok, data } = await submitMfaCode(challengeToken, code);
+			const { ok, data } = await submitMfaCode(challengeToken, code, trustDevice);
 			if (!ok) {
 				if (data.code === "passkey_expired") {
 					setChallengeToken(null);
 					setMethods([]);
 					setCode("");
+					setTrustDevice(false);
 				}
 				setError(authErrorText(data.code, t, "auth.codeMismatch"));
 				setPhase("idle");
@@ -394,6 +397,17 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 						</p>
 					)}
 
+					<label className="flex cursor-pointer items-center gap-2.5 select-none text-sm text-[#444746] dark:text-[#c4c7c5]">
+						<input
+							type="checkbox"
+							checked={trustDevice}
+							onChange={(e) => setTrustDevice(e.target.checked)}
+							disabled={loading}
+							className="h-4 w-4 cursor-pointer rounded border-black/20 accent-[#E51923] dark:border-white/25"
+						/>
+						<span>{t("auth.trustDevice")}</span>
+					</label>
+
 					<div className="mt-2 flex flex-col gap-2.5">
 						{hasCodeMethods && (
 							<button
@@ -411,6 +425,7 @@ export function LoginClient({ adding = false }: { adding?: boolean }) {
 								setChallengeToken(null);
 								setMethods([]);
 								setCode("");
+								setTrustDevice(false);
 								setError(null);
 							}}
 						>

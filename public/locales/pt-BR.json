@@ -957,6 +957,7 @@
 	"auth.code": "Código",
 	"auth.verifying": "Verificando...",
 	"auth.verify": "Verificar",
+	"auth.trustDevice": "Confiar neste computador por 30 dias",
 	"auth.backToSignIn": "Voltar para o login",
 	"auth.addAnother": "Adicionar outra conta",
 	"auth.addDescription": "Entre em outra conta. Você pode alternar entre contas pelo menu da conta.",

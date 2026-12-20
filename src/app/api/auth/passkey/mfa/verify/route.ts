@@ -14,6 +14,7 @@ import {
 } from "@/lib/auth/webauthn/challenges";
 import { isAuthenticationResponseJSON, verifyPasskeyAuthentication } from "@/lib/auth/webauthn/service";
 import { completeLogin } from "@/lib/auth/login-response";
+import { attachTrustedDeviceCookie } from "@/lib/auth/trusted-device";
 import { recordAuthActivity } from "@/lib/auth/activity";
 import { authError } from "@/lib/http/auth-error";
 import { PasskeyVerificationError } from "@/lib/auth/webauthn/errors";
@@ -58,6 +59,9 @@ export async function POST(request: Request) {
 			return authError("passkey_expired", 401);
 		}
 		const response = await completeLogin(env, request, user.id, { activity: "auth.passkey_verified", body: { method: "passkey" } });
+		if (parsed.data.trustDevice) {
+			await attachTrustedDeviceCookie(env, request, response, user);
+		}
 		await recordAuthActivity(env, { action: "auth.mfa_verified", userId: user.id, request });
 		removeCeremonyCookie(response.headers, request, challenge.binding);
 		return response;

@@ -999,6 +999,7 @@
 	"auth.code": "Code",
 	"auth.verifying": "Verifying...",
 	"auth.verify": "Verify",
+	"auth.trustDevice": "Trust this computer for 30 days",
 	"auth.backToSignIn": "Back to sign in",
 	"auth.addAnother": "Add another account",
 	"auth.addDescription": "Sign in to another account. You can switch between accounts from the account menu.",

@@ -11,6 +11,7 @@ import { consumeLoginChallenge, getLoginChallengeUserId } from "@/lib/auth/login
 import { verifySecondFactor } from "@/lib/auth/mfa";
 import { clearSecondFactorAttempt, reserveSecondFactorAttempt } from "@/lib/auth/second-factor-attempts";
 import { completeLogin } from "@/lib/auth/login-response";
+import { attachTrustedDeviceCookie } from "@/lib/auth/trusted-device";
 import { authError } from "@/lib/http/auth-error";
 import { isForeignBrowserRequest } from "@/lib/auth/origin";
 
@@ -49,6 +50,9 @@ export async function POST(request: Request) {
 	// The factor is proven; the single challenge is burned so a replay cannot
 	// mint a second session.
 	const response = await completeLogin(env, request, user.id, { body: { method } });
+	if (parsed.data.trustDevice) {
+		await attachTrustedDeviceCookie(env, request, response, user);
+	}
 	await recordAuthActivity(env, { action: "auth.mfa_verified", userId: user.id, request });
 	return response;
 }

@@ -130,6 +130,7 @@ export const deviceLoginSchema = z.union([
 export const mfaVerifySchema = z.object({
 	challengeToken: z.string().min(8).max(200),
 	code: z.string().trim().min(6).max(32),
+	trustDevice: z.boolean().optional(),
 });
 
 export const passkeyCeremonySchema = z.object({
@@ -143,6 +144,7 @@ export const passkeyMfaOptionsSchema = z.object({
 
 export const passkeyMfaVerifySchema = passkeyCeremonySchema.extend({
 	challengeToken: z.string().min(8).max(200),
+	trustDevice: z.boolean().optional(),
 });
 
 export const stepUpActionSchema = z.enum([
