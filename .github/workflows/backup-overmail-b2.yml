@@ -148,10 +148,10 @@ jobs:
           fi
 
           echo "Deleting legacy unencrypted d1/*.sql.gz (keeping *.sql.gz.age intact)..."
-          rclone delete "b2:${OVERMAIL_B2_BUCKET}/d1" --include "*.sql.gz" --b2-versions --b2-hard-delete --retries 3
+          rclone delete "b2:${OVERMAIL_B2_BUCKET}/d1" --include "*.sql.gz" --b2-hard-delete --retries 3
 
           echo "Deleting legacy unencrypted r2/ prefix (keeping r2-crypt/ intact)..."
-          rclone delete "b2:${OVERMAIL_B2_BUCKET}/r2" --b2-versions --b2-hard-delete --fast-list --transfers 16 --checkers 16 --retries 3
+          rclone delete "b2:${OVERMAIL_B2_BUCKET}/r2" --b2-hard-delete --fast-list --transfers 16 --checkers 16 --retries 3
 
           echo "Verifying legacy plaintext paths are empty..."
           REM_D1="$(rclone lsf "b2:${OVERMAIL_B2_BUCKET}/d1" --include "*.sql.gz" | wc -l)"
