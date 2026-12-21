@@ -27,6 +27,7 @@ import { hasValidSessionMutationOrigin } from "./src/lib/auth/origin";
 import { processAgentDraftJob } from "./src/lib/agent/jobs/utils";
 import { handleDavRequest, isDavPath } from "./src/lib/dav/handler";
 import { guardMtaStsHost, isMtaStsHost } from "./src/lib/deliverability/mta-sts";
+import { getGuestCallHeaders, getSecurityHeaders, GUEST_CALL_PREFIX } from "./src/lib/security/headers";
 export { RealtimeHub } from "./src/lib/realtime/hub";
 
 const EARLY_SECURITY_HEADERS: Record<string, string> = {
@@ -39,6 +40,20 @@ function withEarlySecurityHeaders(response: Response): Response {
 	const headers = new Headers(response.headers);
 	for (const [name, value] of Object.entries(EARLY_SECURITY_HEADERS)) {
 		if (!headers.has(name)) headers.set(name, value);
+	}
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
+function withDefaultSecurityHeaders(pathname: string, response: Response): Response {
+	if (response.status === 101) return response;
+	const headers = new Headers(response.headers);
+	const defaults = pathname.startsWith(`${GUEST_CALL_PREFIX}/`) ? getGuestCallHeaders() : getSecurityHeaders();
+	for (const { key, value } of defaults) {
+		if (!headers.has(key)) headers.set(key, value);
 	}
 	return new Response(response.body, {
 		status: response.status,
@@ -119,7 +134,7 @@ export default {
 		}
 
 		const response = await runWithD1Session(d1Session?.session, () => vinextHandler.fetch(request, env, ctx));
-		return withD1BookmarkCookie(request, response, d1Session?.session);
+		return withDefaultSecurityHeaders(requestUrl.pathname, withD1BookmarkCookie(request, response, d1Session?.session));
 	},
 
 	async email(message: ForwardableEmailMessage, rawEnv: CloudflareEnv, ctx: ExecutionContext) {
