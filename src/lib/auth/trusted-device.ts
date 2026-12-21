@@ -25,8 +25,8 @@ type TrustedPayload = {
 };
 
 /**
- * Reuses an existing server-only secret so no extra Worker env var is required.
- * Fails closed (returns null) if no server secret is configured.
+ * Primary secret used to sign newly issued trusted-device cookies.
+ * Dedicated MAILFLARE_ENCRYPTION_KEY is preferred so cookies are decoupled from CF_TOKEN.
  */
 function trustedDeviceSecret(env: CloudflareEnv): string | null {
 	return (
@@ -36,6 +36,20 @@ function trustedDeviceSecret(env: CloudflareEnv): string | null {
 		env.INBOUND_WEBHOOK_SECRET ||
 		null
 	);
+}
+
+/**
+ * Candidate secrets accepted when verifying existing cookies so migrating from CF_TOKEN
+ * to a dedicated MAILFLARE_ENCRYPTION_KEY never invalidates live 30-day trusted devices.
+ */
+function trustedDeviceVerificationSecrets(env: CloudflareEnv): string[] {
+	const candidates = [
+		env.MAILFLARE_ENCRYPTION_KEY,
+		env.CF_TOKEN,
+		env.CF_API_KEY,
+		env.INBOUND_WEBHOOK_SECRET,
+	].filter((value): value is string => typeof value === "string" && value.length > 0);
+	return Array.from(new Set(candidates));
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -145,6 +159,14 @@ async function createEntry(secret: string, user: TrustedDeviceUser, nowSeconds: 
 	return `${TOKEN_VERSION}.${encodedPayload}.${sig}`;
 }
 
+async function verifyEntryWithAnySecret(secrets: string[], entry: string, nowSeconds: number): Promise<TrustedPayload | null> {
+	for (const secret of secrets) {
+		const payload = await verifyEntry(secret, entry, nowSeconds);
+		if (payload) return payload;
+	}
+	return null;
+}
+
 /**
  * Checks whether the incoming request carries a valid, unexpired, HMAC-signed
  * trusted-device cookie bound to this user's current security version and TOTP state.
@@ -154,8 +176,8 @@ export async function hasValidTrustedDeviceCookie(
 	request: Request,
 	user: TrustedDeviceUser,
 ): Promise<boolean> {
-	const secret = trustedDeviceSecret(env);
-	if (!secret) return false;
+	const secrets = trustedDeviceVerificationSecrets(env);
+	if (secrets.length === 0) return false;
 	const raw = readCookieFromRequest(request, TRUSTED_DEVICE_COOKIE);
 	if (!raw) return false;
 
@@ -164,7 +186,7 @@ export async function hasValidTrustedDeviceCookie(
 	const entries = raw.split(ENTRY_SEPARATOR).filter(Boolean).slice(0, MAX_TRUSTED_USERS);
 
 	for (const entry of entries) {
-		const payload = await verifyEntry(secret, entry, nowSeconds);
+		const payload = await verifyEntryWithAnySecret(secrets, entry, nowSeconds);
 		if (
 			payload &&
 			payload.u === user.id &&
@@ -189,6 +211,7 @@ export async function attachTrustedDeviceCookie(
 ): Promise<void> {
 	const secret = trustedDeviceSecret(env);
 	if (!secret) return;
+	const verificationSecrets = trustedDeviceVerificationSecrets(env);
 
 	const nowSeconds = Math.floor(Date.now() / 1000);
 	const existingRaw = readCookieFromRequest(request, TRUSTED_DEVICE_COOKIE);
@@ -197,7 +220,7 @@ export async function attachTrustedDeviceCookie(
 	if (existingRaw) {
 		const entries = existingRaw.split(ENTRY_SEPARATOR).filter(Boolean).slice(0, MAX_TRUSTED_USERS);
 		for (const entry of entries) {
-			const payload = await verifyEntry(secret, entry, nowSeconds);
+			const payload = await verifyEntryWithAnySecret(verificationSecrets, entry, nowSeconds);
 			if (payload && payload.u !== user.id) {
 				keptEntries.push(entry);
 			}
@@ -228,8 +251,8 @@ export async function removeTrustedDeviceCookieEntry(
 ): Promise<void> {
 	const existingRaw = readCookieFromRequest(request, TRUSTED_DEVICE_COOKIE);
 	if (!existingRaw) return;
-	const secret = trustedDeviceSecret(env);
-	if (!secret) {
+	const verificationSecrets = trustedDeviceVerificationSecrets(env);
+	if (verificationSecrets.length === 0) {
 		response.cookies.set(TRUSTED_DEVICE_COOKIE, "", {
 			httpOnly: true,
 			secure: process.env.NODE_ENV === "production",
@@ -245,7 +268,7 @@ export async function removeTrustedDeviceCookieEntry(
 	let removed = false;
 	const entries = existingRaw.split(ENTRY_SEPARATOR).filter(Boolean).slice(0, MAX_TRUSTED_USERS);
 	for (const entry of entries) {
-		const payload = await verifyEntry(secret, entry, nowSeconds);
+		const payload = await verifyEntryWithAnySecret(verificationSecrets, entry, nowSeconds);
 		if (!payload || payload.u === userId) {
 			removed = true;
 			continue;

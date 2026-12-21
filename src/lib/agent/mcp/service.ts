@@ -80,7 +80,9 @@ export async function saveMcpCredential(env: CloudflareEnv, userId: string, inpu
 	const id = existing?.id ?? newId("mcp");
 	const secret = input.auth === "none" ? null : input.secret?.trim() || null;
 	const encrypted = !!secret && isMcpEncryptionAvailable(env);
-	if (secret && !encrypted && !allowPlaintext) throw new McpPlaintextSecretError();
+	if (secret && !encrypted && (process.env.NODE_ENV === "production" || !allowPlaintext)) {
+		throw new McpPlaintextSecretError();
+	}
 	if (input.auth !== "none" && !secret && !keep) throw new Error("Enter the token or key");
 	const values = {
 		name: uniqueName(input.name.trim(), rows.filter((row) => row.id !== id).map((row) => row.name)),
