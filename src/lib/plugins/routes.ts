@@ -2,6 +2,7 @@ import type { PluginDefinition, PluginRoute, PluginUser } from "@mailflare/plugi
 import { authenticateApiKey, requireScope } from "@/lib/api/auth";
 import { canManageDomains, isPrimaryAdmin } from "@/lib/auth/admin";
 import { getClientIp } from "@/lib/auth/client-ip";
+import { allowPublicEndpointRequest } from "@/lib/auth/rate-limit";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import type { SessionUser } from "@/lib/auth/types";
@@ -45,7 +46,12 @@ export async function dispatchPluginRoute(env: CloudflareEnv, request: Request, 
 	let user: PluginUser | null = null;
 	if (route.public) {
 		const limit = route.rateLimit ?? DEFAULT_PUBLIC_RATE_LIMIT;
-		if (!allow(`${plugin.id}:${route.path}:${getClientIp(request) ?? "unknown"}`, limit)) return fallback?.() ?? failure("Too many requests", 429);
+		const scope = `plugin:${plugin.id}:${route.path}`;
+		const hasDistributedLimiter = Boolean(env.PUBLIC_RATE_LIMIT || env.LOGIN_RATE_LIMIT);
+		const allowed = hasDistributedLimiter
+			? await allowPublicEndpointRequest(env, request, scope, limit <= 20)
+			: allow(`${scope}:${getClientIp(request) ?? "unknown"}`, limit);
+		if (!allowed) return fallback?.() ?? failure("Too many requests", 429);
 	} else {
 		const result = await authorize(env, request, route);
 		if ("error" in result) return result.error;

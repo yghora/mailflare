@@ -1,6 +1,31 @@
+import { PublicAppError } from "@/lib/http/errors";
+
 const MAX_STORED_AVATAR_SIZE = 1024 * 1024;
 const MAX_PREVIEW_AVATAR_SIZE = 32 * 1024;
 const STORED_AVATAR_TYPES = ["image/webp", "image/png", "image/jpeg"];
+
+/** Verifies that raw file header bytes match the declared raster image MIME type. */
+export function hasValidImageMagicBytes(bytes: Uint8Array, declaredType: string): boolean {
+	if (declaredType === "image/png") {
+		return bytes.length >= 8
+			&& bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+			&& bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+	}
+	if (declaredType === "image/jpeg") {
+		return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+	}
+	if (declaredType === "image/webp") {
+		return bytes.length >= 12
+			&& bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+			&& bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+	}
+	if (declaredType === "image/gif") {
+		return bytes.length >= 6
+			&& bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38
+			&& (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61;
+	}
+	return false;
+}
 
 export function avatarPreviewKeyFor(key: string): string {
 	return `${key}:preview`;
@@ -22,10 +47,17 @@ export async function storeAvatarImages(
 	full: File,
 	preview: File,
 ): Promise<void> {
-	await bucket.put(avatarPreviewKeyFor(key), await preview.arrayBuffer(), {
+	const [previewBuf, fullBuf] = await Promise.all([preview.arrayBuffer(), full.arrayBuffer()]);
+	if (
+		!hasValidImageMagicBytes(new Uint8Array(previewBuf), preview.type) ||
+		!hasValidImageMagicBytes(new Uint8Array(fullBuf), full.type)
+	) {
+		throw new PublicAppError("Uploaded avatar is not a valid image", 400);
+	}
+	await bucket.put(avatarPreviewKeyFor(key), previewBuf, {
 		httpMetadata: { contentType: preview.type },
 	});
-	await bucket.put(key, await full.arrayBuffer(), {
+	await bucket.put(key, fullBuf, {
 		httpMetadata: { contentType: full.type },
 	});
 }

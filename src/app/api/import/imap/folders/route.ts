@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
-import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { PublicAppError, RequestBodyTooLargeError, toPublicErrorMessage } from "@/lib/http/errors";
 import { readJsonBody } from "@/lib/http/request";
 import { listImapFolders } from "@/lib/import/imap";
 import type { ImapFolderListRequest } from "./types";
@@ -23,9 +23,11 @@ export async function POST(request: Request) {
 		const folders = await listImapFolders(input);
 		return NextResponse.json({ folders });
 	} catch (error) {
+		console.warn("IMAP folder listing failed", error);
+		const status = error instanceof PublicAppError ? error.status : 502;
 		return NextResponse.json(
-			{ error: error instanceof Error ? error.message : "Unable to list IMAP folders" },
-			{ status: 502 },
+			{ error: toPublicErrorMessage(error, "Unable to list IMAP folders") },
+			{ status },
 		);
 	}
 }

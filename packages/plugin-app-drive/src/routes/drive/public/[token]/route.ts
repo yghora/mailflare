@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { driveItems } from "@mailflare/plugin-sdk/host/db/schema";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
+import { allowPublicEndpointRequest } from "@mailflare/plugin-sdk/host/lib/auth/rate-limit";
 import { getDriveChain, getPublicDriveItem } from "@mailflare/plugin-sdk/host/lib/drive/access";
 import { streamDriveFile } from "../../../../system/lib/drive/content";
 import type { DriveTokenParams } from "./types";
@@ -14,6 +15,9 @@ const publicItem = (row: typeof driveItems.$inferSelect) => ({ id: row.id, kind:
 async function getHandler(request: Request, { params }: DriveTokenParams) {
 	const { token } = await params;
 	const env = getEnv();
+	if (!(await allowPublicEndpointRequest(env, request, "drive-public"))) {
+		return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": "60" } });
+	}
 	const db = getDb(env);
 	const url = new URL(request.url);
 	const target = url.searchParams.get("item");
@@ -23,7 +27,7 @@ async function getHandler(request: Request, { params }: DriveTokenParams) {
 	if (url.searchParams.get("content") === "1" || url.searchParams.get("download") === "1") {
 		return streamDriveFile(env, request, item, url.searchParams.get("download") === "1");
 	}
-	const children = item.kind === "folder" ? await db.select().from(driveItems).where(and(eq(driveItems.parentId, item.id), isNull(driveItems.trashedAt), isNull(driveItems.uploadId))) : [];
+	const children = item.kind === "folder" ? await db.select().from(driveItems).where(and(eq(driveItems.parentId, item.id), isNull(driveItems.trashedAt), isNull(driveItems.uploadId))).limit(500) : [];
 	const chain = await getDriveChain(db, item);
 	const path = chain.slice(chain.findIndex((entry) => entry.id === root.id)).map((entry) => ({ id: entry.id, name: entry.name }));
 	return NextResponse.json({ item: publicItem(item), items: children.map(publicItem), path });

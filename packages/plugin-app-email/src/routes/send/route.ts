@@ -5,7 +5,7 @@ import { sendEmailSchema } from "@mailflare/plugin-sdk/host/lib/validators";
 import { sendEmail } from "@mailflare/plugin-sdk/host/lib/email/send";
 import { SuppressedRecipientError, suppressedRecipientBody } from "@mailflare/plugin-sdk/host/lib/deliverability/suppression-utils";
 import { isPastSchedule, parseSendRequest } from "./utils";
-import { RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
+import { PublicAppError, RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
 import { requestBodyLimit } from "@mailflare/plugin-sdk/host/lib/email/attachment-limits";
 import { getOutboundAttachmentMaxMb } from "@mailflare/plugin-sdk/host/lib/email/attachment-policy";
 import { getSendErrorStatus } from "@mailflare/plugin-sdk/host/app/api/send/error-utils";
@@ -80,8 +80,14 @@ async function postHandler(request: Request) {
 		return NextResponse.json(result);
 	} catch (err) {
 		if (err instanceof SuppressedRecipientError) return NextResponse.json(suppressedRecipientBody(err), { status: 422 });
-		const message = err instanceof Error ? err.message : "Send failed";
-		return NextResponse.json({ error: message }, { status: getSendErrorStatus(message) });
+		if (err instanceof PublicAppError) return NextResponse.json({ error: err.message }, { status: err.status });
+		const rawMessage = err instanceof Error ? err.message : "";
+		const status = rawMessage ? getSendErrorStatus(rawMessage) : 500;
+		if (status === 500) {
+			console.error("Email send failed", err);
+			return NextResponse.json({ error: "Send failed" }, { status: 500 });
+		}
+		return NextResponse.json({ error: rawMessage }, { status });
 	}
 }
 

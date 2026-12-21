@@ -88,6 +88,9 @@ function sqlLiteral(val) {
 		return `X'${hex}'`;
 	}
 	const s = String(val);
+	if (s.includes("\0")) {
+		return `CAST(X'${Buffer.from(s, "utf8").toString("hex")}' AS TEXT)`;
+	}
 	return `'${s.replace(/'/g, "''")}'`;
 }
 

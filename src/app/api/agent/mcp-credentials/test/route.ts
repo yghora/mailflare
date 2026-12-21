@@ -7,6 +7,7 @@ import { allowAgentRequest } from "@/lib/agent/rate-limit";
 import { openMcpConnection } from "@/lib/agent/mcp/client";
 import { mcpServerDraftSchema } from "@/lib/agent/mcp/schema";
 import { withStoredMcpSecret } from "@/lib/agent/mcp/service";
+import { PublicAppError, toPublicErrorMessage } from "@/lib/http/errors";
 
 const schema = z.object({ server: mcpServerDraftSchema, id: z.string().max(100).optional() });
 
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
 		const tools = await openMcpConnection(server).listTools();
 		return Response.json({ tools: tools.map((tool) => tool.name) });
 	} catch (error) {
-		return Response.json({ error: error instanceof Error ? error.message : "Could not reach the MCP server" }, { status: 502 });
+		console.warn("MCP connection test failed", error);
+		const status = error instanceof PublicAppError ? error.status : 502;
+		return Response.json({ error: toPublicErrorMessage(error, "Could not reach the MCP server") }, { status });
 	}
 }

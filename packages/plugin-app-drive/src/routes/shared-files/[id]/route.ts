@@ -2,13 +2,17 @@ import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { mailboxes, messageAttachments, messages, sharedAttachmentLinks } from "@mailflare/plugin-sdk/host/db/schema";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
+import { allowPublicEndpointRequest } from "@mailflare/plugin-sdk/host/lib/auth/rate-limit";
 import { getAttachmentContentDisposition } from "@mailflare/plugin-sdk/host/app/api/messages/[messageId]/attachments/[attachmentId]/utils";
 import type { SharedFileParams } from "./types";
 import { appGate } from "@mailflare/plugin-sdk/host/lib/apps/gate";
 
-async function getHandler(_request: Request, { params }: SharedFileParams) {
+async function getHandler(request: Request, { params }: SharedFileParams) {
 	const { id } = await params;
 	const env = getEnv();
+	if (!(await allowPublicEndpointRequest(env, request, "shared-files"))) {
+		return new Response("Too many requests", { status: 429, headers: { "Retry-After": "60" } });
+	}
 	const [file] = await getDb(env)
 		.select({ r2Key: messageAttachments.r2Key, filename: messageAttachments.filename, size: messageAttachments.size, contentType: messageAttachments.contentType })
 		.from(sharedAttachmentLinks)

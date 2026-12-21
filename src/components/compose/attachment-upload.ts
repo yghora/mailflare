@@ -15,6 +15,7 @@ function putPart(url: string, body: Blob, onProgress: (loaded: number) => void):
 	return new Promise((resolve, reject) => {
 		const request = new XMLHttpRequest();
 		request.open("PUT", url);
+		request.withCredentials = true;
 		getAuthHeaders({ "Content-Type": "application/octet-stream" }).forEach((value, name) => request.setRequestHeader(name, value));
 		request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded); };
 		request.onload = () => {

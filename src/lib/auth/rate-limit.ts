@@ -56,3 +56,32 @@ export async function allowLoginAttempt(env: CloudflareEnv, request: Request): P
 		return true;
 	}
 }
+
+/**
+ * Distributed Cloudflare Rate Limiting for public endpoints (shared Drive downloads,
+ * public booking pages, public plugin routes like calls-cloudflare/join).
+ * When `strict` is true, uses LOGIN_RATE_LIMIT (20/60s) and fails closed in production.
+ */
+export async function allowPublicEndpointRequest(
+	env: CloudflareEnv,
+	request: Request,
+	scope: string,
+	strict = false,
+): Promise<boolean> {
+	const limiter = strict
+		? (env.LOGIN_RATE_LIMIT ?? env.PUBLIC_RATE_LIMIT)
+		: (env.PUBLIC_RATE_LIMIT ?? env.LOGIN_RATE_LIMIT);
+	if (!limiter) {
+		if (strict && process.env.NODE_ENV === "production") {
+			console.warn(`Public endpoint refused (${scope}): rate limiter is not bound`);
+			return false;
+		}
+		return true;
+	}
+	try {
+		return (await limiter.limit({ key: `${scope}:${clientRateLimitKey(request)}` })).success;
+	} catch (error) {
+		console.warn(`Public endpoint rate limiter unavailable (${scope})`, error);
+		return !(strict && process.env.NODE_ENV === "production");
+	}
+}

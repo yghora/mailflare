@@ -83,7 +83,7 @@ test("C-01: agent job retry enforces rate limit, respects dailyLimit, and preser
 
 	const res = await app.retryAgentJob(new Request("http://localhost/api/agent/jobs/aj1/retry", {
 		method: "POST",
-		headers: { authorization: `Bearer ${token}` },
+		headers: { cookie: `ep_session=${token}`, origin: "http://localhost" },
 	}), { params: Promise.resolve({ id: "aj1" }) });
 	assert.equal(res.status, 200);
 	const row = sqlite.prepare("SELECT status, attempts FROM agent_jobs WHERE id = 'aj1'").get();
@@ -94,7 +94,7 @@ test("C-01: agent job retry enforces rate limit, respects dailyLimit, and preser
 	sqlite.prepare("UPDATE agent_jobs SET status = 'failed', attempts = 5 WHERE id = 'aj1'").run();
 	const blocked = await app.retryAgentJob(new Request("http://localhost/api/agent/jobs/aj1/retry", {
 		method: "POST",
-		headers: { authorization: `Bearer ${token}` },
+		headers: { cookie: `ep_session=${token}`, origin: "http://localhost" },
 	}), { params: Promise.resolve({ id: "aj1" }) });
 	assert.equal(blocked.status, 429);
 });

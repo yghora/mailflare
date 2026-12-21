@@ -22,6 +22,9 @@ export async function GET(request: Request) {
 	if (!hasScope(auth.scopes, "jmap")) return NextResponse.json({ error: "This key does not have the jmap scope" }, { status: 403 });
 	const mailboxId = new URL(request.url).searchParams.get("mailbox");
 	if (mailboxId) {
+		if (auth.mailboxIds && !auth.mailboxIds.includes(mailboxId)) {
+			return new Response("Not found", { status: 404 });
+		}
 		const db = getDb(env);
 		const access = await getMailboxAccessLevel(db, auth.user, mailboxId);
 		if (!access?.canRead) return new Response("Not found", { status: 404 });

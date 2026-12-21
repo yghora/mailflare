@@ -4,7 +4,7 @@ import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { contacts } from "@mailflare/plugin-sdk/host/db/schema";
 import { requireUser } from "@mailflare/plugin-sdk/host/lib/auth/cookies";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
-import { RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
+import { PublicAppError, RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
 import { readFormDataBody } from "@mailflare/plugin-sdk/host/lib/http/request";
 import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import { deleteAvatarImages, getAvatarImageResponse, getOptimizedAvatarFiles, storeAvatarImages } from "@mailflare/plugin-sdk/host/lib/avatar-images";
@@ -78,7 +78,12 @@ async function postHandler(request: Request) {
 			return NextResponse.json({ error: "Only the account owner can change this contact" }, { status: 403 });
 		}
 		const key = avatarKeyFor(account.userId);
-		await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+		try {
+			await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+		} catch (error) {
+			if (error instanceof PublicAppError) return NextResponse.json({ error: error.message }, { status: error.status });
+			throw error;
+		}
 		await syncPersonalIdentity(db, { ...account, avatarKey: key });
 		return NextResponse.json({ ok: true });
 	}
@@ -97,7 +102,12 @@ async function postHandler(request: Request) {
 	}
 
 	const key = contactAvatarKeyFor(access.mailbox.userId, email);
-	await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+	try {
+		await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+	} catch (error) {
+		if (error instanceof PublicAppError) return NextResponse.json({ error: error.message }, { status: error.status });
+		throw error;
+	}
 	await db
 		.update(contacts)
 		.set({ avatarKey: key })

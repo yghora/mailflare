@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { passwordResetTokens, users } from "@/db/schema";
 import { newId } from "@/lib/ids";
@@ -13,6 +13,8 @@ import { buildPasswordResetEmail } from "@/lib/auth/password-reset-utils";
 import type { Translator } from "@/lib/i18n/utils";
 
 const TOKEN_MINUTES = 30;
+const RESET_COOLDOWN_MS = 2 * 60 * 1000;
+const RESET_MAX_PER_HOUR = 5;
 
 /**
  * Mail a reset link to the account's recovery address. Silent about whether
@@ -31,6 +33,24 @@ export async function requestPasswordReset(env: CloudflareEnv, email: string, or
 	}
 	if (!user.resetEmail) {
 		console.warn("Password reset skipped: account has no recovery email");
+		return;
+	}
+
+	const now = Date.now();
+	const oneHourAgo = new Date(now - 60 * 60 * 1000);
+	const recentTokens = await db
+		.select({ createdAt: passwordResetTokens.createdAt })
+		.from(passwordResetTokens)
+		.where(and(eq(passwordResetTokens.userId, user.id), gte(passwordResetTokens.createdAt, oneHourAgo)))
+		.orderBy(desc(passwordResetTokens.createdAt))
+		.limit(RESET_MAX_PER_HOUR);
+	if (recentTokens.length >= RESET_MAX_PER_HOUR) {
+		console.warn("Password reset skipped: hourly per-account limit reached");
+		return;
+	}
+	const latestCreatedAt = recentTokens[0]?.createdAt;
+	if (latestCreatedAt && now - latestCreatedAt.getTime() < RESET_COOLDOWN_MS) {
+		console.warn("Password reset skipped: per-account cooldown active");
 		return;
 	}
 

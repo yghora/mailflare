@@ -6,8 +6,8 @@ import { recordAuthActivity } from "@/lib/auth/activity";
 import type { AuthActivityAction } from "@/lib/auth/activity-types";
 
 /**
- * The one place a verified sign-in turns into a session: cookie, Bearer token
- * for the client, account switcher entry, and audit log.
+ * The one place a verified sign-in turns into a session: httpOnly cookie,
+ * account switcher entry, and audit log. Session tokens are never exposed in JSON.
  */
 export async function completeLogin(
 	env: CloudflareEnv,
@@ -19,7 +19,6 @@ export async function completeLogin(
 	await recordAuthActivity(env, { action: options.activity ?? "auth.login", userId, request });
 	const response = NextResponse.json({
 		ok: true,
-		token,
 		// "/" lands on the inbox, or on the first app when Email is off.
 		redirect: "/",
 		...options.body,

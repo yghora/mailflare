@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
 import { exportMailboxToMboxStream } from "@/lib/export/mbox";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
+import { getAttachmentContentDisposition } from "@/app/api/messages/[messageId]/attachments/[attachmentId]/utils";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -22,7 +23,8 @@ export async function GET(request: Request) {
 	return new Response(mboxStream, {
 		headers: {
 			"Content-Type": "application/mbox; charset=utf-8",
-			"Content-Disposition": `attachment; filename="${address}"`,
+			"Content-Disposition": getAttachmentContentDisposition(address, false),
+			"X-Content-Type-Options": "nosniff",
 			"Cache-Control": "no-store",
 		},
 	});

@@ -31,7 +31,7 @@ async function getHandler(request: Request) {
 		const folder = await getDriveItem(db, parentId);
 		const role = folder?.kind === "folder" ? await getDriveRole(db, user.id, folder) : null;
 		if (!folder || !role) return NextResponse.json({ error: "Folder not found" }, { status: 404 });
-		const rows = await db.select().from(driveItems).where(and(eq(driveItems.parentId, folder.id), isNull(driveItems.trashedAt), isNull(driveItems.uploadId), typeFilter));
+		const rows = await db.select().from(driveItems).where(and(eq(driveItems.parentId, folder.id), isNull(driveItems.trashedAt), isNull(driveItems.uploadId), typeFilter)).limit(1000);
 		const chain = await getDriveChain(db, folder);
 		// For shared folders the breadcrumb starts at the folder the user was given access to.
 		const visibleChain = role === "owner" ? chain : await trimToSharedRoot(db, user.id, chain);
@@ -46,14 +46,15 @@ async function getHandler(request: Request) {
 			.from(driveShares)
 			.innerJoin(driveItems, eq(driveShares.itemId, driveItems.id))
 			.where(and(eq(driveShares.userId, user.id), isNull(driveItems.trashedAt), isNull(driveItems.uploadId), typeFilter))
-			.orderBy(desc(driveShares.createdAt));
+			.orderBy(desc(driveShares.createdAt))
+			.limit(1000);
 		const roles = new Map(rows.map((row) => [row.item.id, row.role as DriveRole]));
 		const visible = await withoutTrashedAncestors(db, rows.map((row) => row.item));
 		return respond(await toDriveItemDtos(db, visible, user.id, (row) => roles.get(row.id) ?? "view"), { role: "view" });
 	}
 
 	if (view === "trash") {
-		const rows = await db.select().from(driveItems).where(and(eq(driveItems.ownerId, user.id), isNotNull(driveItems.trashedAt), typeFilter)).orderBy(desc(driveItems.trashedAt));
+		const rows = await db.select().from(driveItems).where(and(eq(driveItems.ownerId, user.id), isNotNull(driveItems.trashedAt), typeFilter)).orderBy(desc(driveItems.trashedAt)).limit(1000);
 		const trashedAttachments = await listDriveAttachments(db, user, types, true);
 		const merged = [...await toDriveItemDtos(db, rows, user.id), ...trashedAttachments].sort((a, b) => (b.trashedAt ?? "").localeCompare(a.trashedAt ?? ""));
 		return respond(merged, { role: "owner" });

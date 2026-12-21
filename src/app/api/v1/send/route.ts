@@ -8,7 +8,7 @@ import { sendEmail } from "@/lib/email/send";
 import { SuppressedRecipientError, suppressedRecipientBody } from "@/lib/deliverability/suppression-utils";
 import { decodeBase64Content } from "@/lib/email/attachments";
 import { readJsonBody } from "@/lib/http/request";
-import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { PublicAppError, RequestBodyTooLargeError } from "@/lib/http/errors";
 import { getSendErrorStatus } from "@/app/api/send/error-utils";
 
 export async function POST(request: Request) {
@@ -60,7 +60,13 @@ export async function POST(request: Request) {
 		return NextResponse.json(result);
 	} catch (err) {
 		if (err instanceof SuppressedRecipientError) return NextResponse.json(suppressedRecipientBody(err), { status: 422 });
-		const message = err instanceof Error ? err.message : "Send failed";
-		return NextResponse.json({ error: message }, { status: getSendErrorStatus(message) });
+		if (err instanceof PublicAppError) return NextResponse.json({ error: err.message }, { status: err.status });
+		const rawMessage = err instanceof Error ? err.message : "";
+		const status = rawMessage ? getSendErrorStatus(rawMessage) : 500;
+		if (status === 500) {
+			console.error("v1 send failed", err);
+			return NextResponse.json({ error: "Send failed" }, { status: 500 });
+		}
+		return NextResponse.json({ error: rawMessage }, { status });
 	}
 }

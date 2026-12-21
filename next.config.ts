@@ -23,6 +23,8 @@ function uploadSources(env = process.env): string[] {
 
 const nextConfig: NextConfig = {
 	distDir: runtime === "node" ? ".next-node" : undefined,
+	// Disable built-in image optimization proxy (no external remotePatterns; IMAGES binding removed).
+	images: { unoptimized: true },
 	turbopack: {
 		root: import.meta.dirname,
 		resolveAlias: runtime === "node"

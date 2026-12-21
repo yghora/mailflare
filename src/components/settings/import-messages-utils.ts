@@ -24,6 +24,7 @@ export async function importMessageFiles(
 	return new Promise((resolve, reject) => {
 		const request = new XMLHttpRequest();
 		request.open("POST", "/api/import/messages");
+		request.withCredentials = true;
 		getAuthHeaders(upload.headers).forEach((value, key) => request.setRequestHeader(key, value));
 		request.upload.onprogress = (event) => {
 			if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));

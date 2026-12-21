@@ -32,7 +32,7 @@ interface CloudflareEnv {
 		| import("./src/lib/plugins/jobs-types").PluginJobMessage
 	>;
 	ASSETS: Fetcher;
-	IMAGES: ImagesBinding;
+	IMAGES?: ImagesBinding;
 	WORKER_SELF_REFERENCE: Fetcher;
 	REALTIME: DurableObjectNamespace<
 		import("./src/lib/realtime/hub").RealtimeHub
@@ -60,6 +60,8 @@ interface CloudflareEnv {
 	AGENT_RATE_LIMIT?: RateLimit;
 	/** Authenticated JMAP API / upload / download / eventsource requests per user (300 per minute). */
 	JMAP_RATE_LIMIT?: RateLimit;
+	/** Public unauthenticated endpoints (Drive shares, shared attachments, booking pages, public plugin routes; 60/min per IP). */
+	PUBLIC_RATE_LIMIT?: RateLimit;
 	/**
 	 * Backblaze B2 storage. When all four are set, B2 replaces the R2 binding for raw mail, attachments, Drive,
 	 * avatars, branding and backups. B2_ENDPOINT is the S3-compatible host, e.g. s3.us-west-004.backblazeb2.com.
@@ -130,4 +132,6 @@ interface CloudflareEnv {
 	AI_MONTHLY_BUDGET_USD_USER?: string;
 	/** Max daily AI spend in USD across the entire installation (default: 5.00). */
 	AI_DAILY_BUDGET_USD_GLOBAL?: string;
+	/** Explicit opt-in required alongside non-production NODE_ENV to run POST /api/seed. */
+	ENABLE_DEV_SEED?: string;
 }

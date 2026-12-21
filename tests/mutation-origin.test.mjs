@@ -16,7 +16,7 @@ const { app } = await loadApp("mutation-origin", `
 	export { isSameOriginRequest } from "./src/lib/auth/origin.ts";`, {
 	mocks: {
 		"next/headers": "export async function cookies(){return {get:(name)=>name==='ep_session'?{value:'tok'}:undefined}}",
-		"@/lib/auth/session": "export const SESSION_COOKIE='ep_session'; export async function getUserFromSession(env, token){return token==='tok'||token==='bearer'?{id:'u1',disabled:false}:null}",
+		"@/lib/auth/session": "export const SESSION_COOKIE='ep_session'; export function getSessionTokenFromRequestHeaders(req){const c=req.headers.get('Cookie')||'';const m=c.match(/(?:^|;\\s*)ep_session=([^;]+)/);return m?decodeURIComponent(m[1]):undefined;} export async function getUserFromSession(env, token){return token==='tok'||token==='bearer'?{id:'u1',disabled:false}:null}",
 	},
 });
 const call = (method, headers = {}) => app.getCurrentUser({}, new Request("https://mail.example.com/api/x", { method, headers }));
@@ -32,10 +32,10 @@ test("a cookie session is refused on a mutation from another origin", async () =
 	}
 });
 
-test("reads and bearer-token requests are unaffected", async () => {
+test("reads work via cookie and Bearer tokens are never accepted as web sessions", async () => {
 	assert.ok(await call("GET"));
 	assert.ok(await call("GET", { "Sec-Fetch-Site": "cross-site" }));
-	assert.ok(await call("POST", { Authorization: "Bearer bearer" }));
+	assert.equal(await call("POST", { Authorization: "Bearer bearer" }), null);
 	await assert.rejects(app.requireUser({}, new Request("https://mail.example.com/api/x", { method: "POST" })));
 });
 

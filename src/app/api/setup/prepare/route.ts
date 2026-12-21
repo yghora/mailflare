@@ -3,6 +3,7 @@ import { hasAdminAccount } from "@/lib/auth/setup";
 import { getEnv } from "@/lib/cloudflare";
 import { getSetupRequirementChecks } from "@/lib/setup/configuration";
 import { migrateCleanDatabase } from "@/lib/setup/migration";
+import { PublicAppError, toPublicErrorMessage } from "@/lib/http/errors";
 
 export async function POST() {
 	const env = getEnv();
@@ -19,7 +20,8 @@ export async function POST() {
 		const migrated = await migrateCleanDatabase(env.DB);
 		return NextResponse.json({ checks, migrated });
 	} catch (error) {
-		const message = error instanceof Error ? error.message : "Database preparation failed";
-		return NextResponse.json({ checks, migrated: false, error: message }, { status: 500 });
+		console.error("Database preparation failed", error);
+		const status = error instanceof PublicAppError ? error.status : 500;
+		return NextResponse.json({ checks, migrated: false, error: toPublicErrorMessage(error, "Database preparation failed") }, { status });
 	}
 }

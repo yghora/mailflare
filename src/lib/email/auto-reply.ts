@@ -1,4 +1,4 @@
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { autoReplyDeliveries, mailboxes } from "@/db/schema";
 import { formatEmailAddress, normalizeEmailAddress } from "@/lib/email/address";
@@ -12,6 +12,7 @@ import { hasListOrBulkPrecedence } from "@/lib/email/bulk-mail";
 // One reply per sender per window. Four days matches the interval Dovecot's
 // vacation plugin commonly uses (:days 4).
 const autoReplyIntervalMs = 4 * 24 * 60 * 60 * 1000;
+const MAX_AUTO_REPLIES_PER_DAY = 50;
 
 export async function sendMailboxAutoReply(
 	env: CloudflareEnv,
@@ -59,6 +60,17 @@ export async function sendMailboxAutoReply(
 		))
 		.limit(1);
 	if (recentDelivery) return;
+
+	// Cap total auto-replies per mailbox per rolling 24h window to prevent backscatter floods.
+	const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+	const [dailyCount] = await db
+		.select({ count: sql<number>`count(*)` })
+		.from(autoReplyDeliveries)
+		.where(and(
+			eq(autoReplyDeliveries.mailboxId, input.mailboxId),
+			gte(autoReplyDeliveries.sentAt, oneDayAgo),
+		));
+	if (Number(dailyCount?.count ?? 0) >= MAX_AUTO_REPLIES_PER_DAY) return;
 
 	const headers: Record<string, string> = {
 		"Auto-Submitted": "auto-replied",

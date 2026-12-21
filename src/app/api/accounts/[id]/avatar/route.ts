@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
-import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { PublicAppError, RequestBodyTooLargeError } from "@/lib/http/errors";
 import { readFormDataBody } from "@/lib/http/request";
 import { getAvatarImageResponse, getOptimizedAvatarFiles, storeAvatarImages } from "@/lib/avatar-images";
 import { avatarKeyFor } from "@/app/api/profile/avatar/utils";
@@ -35,7 +35,12 @@ export async function POST(request: Request, { params }: AccountRouteParams) {
 	const images = getOptimizedAvatarFiles(form);
 	if (!images) return NextResponse.json({ error: "A resized WebP image and preview are required" }, { status: 400 });
 	const key = avatarKeyFor(account.id);
-	await storeAvatarImages(access.env.BUCKET, key, images.full, images.preview);
+	try {
+		await storeAvatarImages(access.env.BUCKET, key, images.full, images.preview);
+	} catch (error) {
+		if (error instanceof PublicAppError) return NextResponse.json({ error: error.message }, { status: error.status });
+		throw error;
+	}
 	await getDb(access.env).update(users).set({ avatarKey: key }).where(eq(users.id, account.id));
 	return NextResponse.json({ ok: true });
 }

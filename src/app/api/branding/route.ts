@@ -3,7 +3,8 @@ import { assertPrimaryAdmin } from "@/lib/auth/admin";
 import { requireUser } from "@/lib/auth/cookies";
 import { getBranding, updateBranding } from "@/lib/branding/service";
 import { getEnv } from "@/lib/cloudflare";
-import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { hasValidImageMagicBytes } from "@/lib/avatar-images";
+import { PublicAppError, RequestBodyTooLargeError, toPublicErrorMessage } from "@/lib/http/errors";
 import { readFormDataBody } from "@/lib/http/request";
 import { BRANDING_ICON_TYPES, isBrandingIcon, MAX_BRANDING_ICON_SIZE } from "./utils";
 
@@ -40,12 +41,24 @@ export async function PUT(request: Request) {
 	if (icon && icon.size > MAX_BRANDING_ICON_SIZE) {
 		return NextResponse.json({ error: "Icon must be 2 MB or smaller" }, { status: 413 });
 	}
+	if (icon) {
+		const header = new Uint8Array(await icon.slice(0, 16).arrayBuffer());
+		if (!hasValidImageMagicBytes(header, icon.type)) {
+			return NextResponse.json({ error: "Uploaded icon is not a valid image" }, { status: 400 });
+		}
+	}
 
 	try {
 		return NextResponse.json(await updateBranding(env, { appName, icon }));
 	} catch (error) {
-		const message = error instanceof Error ? error.message : "Unable to update branding";
-		const status = /license is required/i.test(message) ? 403 : 500;
-		return NextResponse.json({ error: message }, { status });
+		if (error instanceof PublicAppError) {
+			return NextResponse.json({ error: error.message }, { status: error.status });
+		}
+		const message = error instanceof Error ? error.message : "";
+		if (/license is required/i.test(message)) {
+			return NextResponse.json({ error: message }, { status: 403 });
+		}
+		console.error("Branding update failed", error);
+		return NextResponse.json({ error: toPublicErrorMessage(error, "Unable to update branding") }, { status: 500 });
 	}
 }

@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/cloudflare";
 import { getDomainPlatform } from "@/lib/domains/platform";
 import { hasCloudflareCredentials } from "@/lib/runtime";
 import { getPrimaryDomain } from "@/lib/user";
+import { PublicAppError, toPublicErrorMessage } from "@/lib/http/errors";
 
 export async function GET() {
 	const env = getEnv();
@@ -25,7 +26,8 @@ export async function GET() {
 			headers: { "Cache-Control": "no-store" },
 		});
 	} catch (error) {
-		const message = error instanceof Error ? error.message : "Could not load setup status";
-		return NextResponse.json({ error: message }, { status: 500 });
+		console.error("Setup status failed", error);
+		const status = error instanceof PublicAppError ? error.status : 500;
+		return NextResponse.json({ error: toPublicErrorMessage(error, "Could not load setup status") }, { status });
 	}
 }

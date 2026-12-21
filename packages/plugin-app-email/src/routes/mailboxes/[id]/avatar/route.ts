@@ -4,7 +4,7 @@ import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { domains, mailboxes, users } from "@mailflare/plugin-sdk/host/db/schema";
 import { requireUser } from "@mailflare/plugin-sdk/host/lib/auth/cookies";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
-import { RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
+import { PublicAppError, RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
 import { readFormDataBody } from "@mailflare/plugin-sdk/host/lib/http/request";
 import { getAvatarImageResponse, getOptimizedAvatarFiles, storeAvatarImages } from "@mailflare/plugin-sdk/host/lib/avatar-images";
 import { getMailboxSettingsAccess } from "../../../../system/lib/mailboxes/settings-access";
@@ -84,7 +84,12 @@ async function postHandler(request: Request, { params }: MailboxAvatarRouteParam
 	// The primary mailbox shares the account avatar; every other mailbox stores its own.
 	const identity = tracksAccountIdentity(mailbox, mailbox.ownerEmail);
 	const key = identity ? avatarKeyFor(mailbox.userId) : mailboxAvatarKeyFor(id);
-	await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+	try {
+		await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+	} catch (error) {
+		if (error instanceof PublicAppError) return NextResponse.json({ error: error.message }, { status: error.status });
+		throw error;
+	}
 	if (identity) {
 		await syncPersonalIdentity(db, {
 			userId: mailbox.userId,

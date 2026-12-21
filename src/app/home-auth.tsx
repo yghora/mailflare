@@ -12,9 +12,8 @@ export function HomeAuthProvider({ children, initialUser }: HomeAuthProviderProp
 	const [user, setUser] = useState<MailboxSelectorUser | null>(initialUser ?? null);
 
 	useEffect(() => {
-		// The server already resolved the cookie session. Verify only when it could
-		// not answer or the browser holds a bearer token the server cannot see.
-		if (initialUser !== undefined && !getClientSessionToken()) return;
+		// The server already resolved the httpOnly cookie session when initialUser is provided.
+		if (initialUser !== undefined) return;
 		let cancelled = false;
 		void fetchCurrentUser().then((next) => {
 			if (!cancelled) setUser(next);

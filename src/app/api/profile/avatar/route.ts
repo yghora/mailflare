@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
-import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { PublicAppError, RequestBodyTooLargeError } from "@/lib/http/errors";
 import { readFormDataBody } from "@/lib/http/request";
 import { deleteAvatarImages, getAvatarImageResponse, getOptimizedAvatarFiles, storeAvatarImages } from "@/lib/avatar-images";
 import { syncPersonalIdentity } from "@/lib/profile/sync";
@@ -33,7 +33,12 @@ export async function POST(request: Request) {
 	if (!images) return NextResponse.json({ error: "A resized WebP image and preview are required" }, { status: 400 });
 
 	const key = avatarKeyFor(user.id);
-	await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+	try {
+		await storeAvatarImages(env.BUCKET, key, images.full, images.preview);
+	} catch (error) {
+		if (error instanceof PublicAppError) return NextResponse.json({ error: error.message }, { status: error.status });
+		throw error;
+	}
 	await syncPersonalIdentity(getDb(env), {
 		userId: user.id,
 		name: user.name,

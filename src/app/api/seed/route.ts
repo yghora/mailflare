@@ -11,6 +11,9 @@ export async function POST(request: Request) {
 		return NextResponse.json({ error: "Not available in production" }, { status: 403 });
 	}
 	const env = getEnv();
+	if (process.env.ENABLE_DEV_SEED !== "true" && env.ENABLE_DEV_SEED !== "true") {
+		return NextResponse.json({ error: "Dev seeding requires ENABLE_DEV_SEED=true" }, { status: 403 });
+	}
 	// E2E runs reuse the demo account; reset removes the state a previous run
 	// changed (passkeys, sessions, recovery codes) before seeding it again.
 	if (new URL(request.url).searchParams.get("reset") === "1") {

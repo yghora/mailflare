@@ -88,6 +88,11 @@ async function postHandler(request: Request, { params }: UnsubscribeRouteParams)
 
 	const access = await getMailboxAccessLevel(db, user, message.mailboxId);
 	if (!access?.canRead) return NextResponse.json({ error: "Message not found" }, { status: 404 });
+	// Unsubscribing mutates subscription state / triggers outbound one-click or mailto requests,
+	// so read-only delegates must not be allowed to perform it.
+	if (!access.canManage && !access.canSendAs) {
+		return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+	}
 	if ((andTrash || previewOnly) && !access.canManage) {
 		return NextResponse.json({ error: "Message not found" }, { status: 404 });
 	}

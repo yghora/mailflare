@@ -66,8 +66,7 @@ export function isForeignBrowserRequest(request: Request, expectedOrigin?: strin
 	return !isSameOriginRequest(request, expectedOrigin);
 }
 
-/** Call only after session authentication. Bearer tokens are not sent automatically by browsers. */
+/** Call only after session authentication. Web sessions authenticate strictly via httpOnly cookies. */
 export function hasValidSessionMutationOrigin(request: Request, expectedOrigin?: string): boolean {
-	if (request.headers.get("Authorization")?.startsWith("Bearer ")) return true;
 	return isSameOriginRequest(request, expectedOrigin);
 }

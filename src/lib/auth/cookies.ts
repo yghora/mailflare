@@ -1,31 +1,25 @@
 import { cookies } from "next/headers";
-import { SESSION_COOKIE, getUserFromSession } from "@/lib/auth/session";
+import { SESSION_COOKIE, getSessionTokenFromRequestHeaders, getUserFromSession } from "@/lib/auth/session";
 import { hasValidSessionMutationOrigin } from "./origin";
 import { UnauthorizedError } from "./unauthorized";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-function getBearerToken(request?: Request): string | undefined {
-	const authorization = request?.headers.get("Authorization");
-	if (!authorization?.startsWith("Bearer ")) return undefined;
-	const token = authorization.slice(7).trim();
-	return token || undefined;
-}
-
 export async function getCurrentUser(env: CloudflareEnv, request?: Request) {
-	const bearerToken = getBearerToken(request);
-	if (bearerToken) {
-		const user = await getUserFromSession(env, bearerToken);
-		return user?.disabled || user?.deletedAt ? null : user;
-	}
-
-	// Every handler that authenticates by cookie resolves the user here, so this is the one place that
-	// stops a cross-site or same-site-sibling page from riding the cookie on a state-changing request.
-	// Bearer tokens (handled above) are not sent automatically by browsers and are exempt.
+	// Web sessions authenticate exclusively via the httpOnly `ep_session` cookie (never Bearer tokens),
+	// so every state-changing request must prove same-origin. API keys and device/JMAP keys use
+	// `authenticateApiRequest` / `authenticateApiKey` instead of `getCurrentUser`.
 	if (request && MUTATING_METHODS.has(request.method.toUpperCase()) && !hasValidSessionMutationOrigin(request)) return null;
 
-	const jar = await cookies();
-	const token = jar.get(SESSION_COOKIE)?.value;
+	let token = request ? getSessionTokenFromRequestHeaders(request) : undefined;
+	if (!token) {
+		try {
+			const jar = await cookies();
+			token = jar.get(SESSION_COOKIE)?.value;
+		} catch {
+			// Outside Next.js request context (e.g. unit tests passing a Request without cookies())
+		}
+	}
 	const user = await getUserFromSession(env, token);
 	return user?.disabled || user?.deletedAt ? null : user;
 }

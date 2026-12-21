@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { backups } from "@/db/schema";
 import { authorizeBackupAdmin } from "../../admin";
+import { getAttachmentContentDisposition } from "@/app/api/messages/[messageId]/attachments/[attachmentId]/utils";
 
 export async function GET(
 	request: Request,
@@ -20,7 +21,8 @@ export async function GET(
 		return new Response(object.body, {
 			headers: {
 				"Content-Type": "application/sql",
-				"Content-Disposition": `attachment; filename="${backup.filename ?? `${backup.id}.sql`}"`,
+				"Content-Disposition": getAttachmentContentDisposition(backup.filename ?? `${backup.id}.sql`, false),
+				"X-Content-Type-Options": "nosniff",
 				"Content-Length": String(object.size),
 			},
 		});

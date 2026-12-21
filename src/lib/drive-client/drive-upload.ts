@@ -58,6 +58,7 @@ function sendPart(url: string, chunk: Blob | undefined, extraHeaders: Record<str
 		const abort = () => request.abort();
 		signal?.addEventListener("abort", abort, { once: true });
 		request.open("PUT", url);
+		request.withCredentials = true;
 		getAuthHeaders(chunk ? { "Content-Type": "application/octet-stream" } : extraHeaders).forEach((value, name) => request.setRequestHeader(name, value));
 		request.upload.onprogress = (event) => { if (event.lengthComputable) onBytes(event.loaded); };
 		request.onload = () => {

@@ -11,10 +11,14 @@ import { addDomainForUser } from "@/lib/domains/service";
 import { findZoneByHostname } from "@/lib/cloudflare-api";
 import { hasCloudflareCredentials } from "@/lib/runtime";
 import { getStoredPrimaryDomainId } from "@/lib/domains/primary";
+import { isForbiddenHostname } from "@/lib/remote-images/fetch";
+import { assertResolvesPublic } from "@/lib/security/public-url";
 import { sealSendAsSecret, sendAsEncryptionReady, unsealSendAsSecret } from "./secrets";
 import {
+	ALLOWED_SMTP_PORTS,
 	defaultSmtpPort,
 	hashSendAsCode,
+	isAllowedSmtpPort,
 	isUnsafeSmtpHost,
 	makeSendAsCode,
 	normalizeSendAsAddress,
@@ -268,14 +272,22 @@ export async function startSendAsVerification(env: CloudflareEnv, userId: string
 		const smtp = input.smtp;
 		if (!smtp?.host.trim() || !smtp.username.trim() || !smtp.password) throw new SendAsError("Enter the SMTP server, username and password");
 		const host = smtp.host.trim().toLowerCase();
-		if (isUnsafeSmtpHost(host)) throw new SendAsError("Use the public host name of the SMTP server");
+		if (isUnsafeSmtpHost(host) || isForbiddenHostname(host)) throw new SendAsError("Use the public host name of the SMTP server");
+		try {
+			await assertResolvesPublic(host);
+		} catch {
+			throw new SendAsError("The SMTP server must resolve to a public IP address");
+		}
 		const port = smtp.port ?? defaultSmtpPort(smtp.security);
-		if (!Number.isInteger(port) || port < 1 || port > 65535 || port === 25) throw new SendAsError("Enter a valid SMTP port (465 or 587)");
+		if (!isAllowedSmtpPort(port)) throw new SendAsError(`Enter a valid SMTP port (${ALLOWED_SMTP_PORTS.join(", ")})`);
 		const login = { hostname: host, port, security: smtp.security, username: smtp.username.trim(), password: smtp.password };
 		const { connector, host: mailHost } = mailConnector(env, "smtp");
 		const check = (await connector.queries.checkLogin?.(mailHost, login)) as { ok: true } | { ok: false; error: string } | undefined;
 		if (!check) throw new SendAsError("This build cannot test SMTP logins", 501);
-		if (!check.ok) throw new SendAsError(`The SMTP server did not accept the login: ${check.error}`);
+		if (!check.ok) {
+			console.warn("Send-as SMTP login check failed", { host, port, error: check.error });
+			throw new SendAsError("The SMTP server did not accept the login. Check the server address, port, security and credentials.");
+		}
 		const set = {
 			...cleared,
 			method: "smtp" as const,

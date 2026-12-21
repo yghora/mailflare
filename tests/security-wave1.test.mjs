@@ -31,7 +31,7 @@ async function setupBase(t) {
 	const token = await app.createSession(fixture.env, "admin");
 	const patch = (id, body) => app.patchAccount(new Request(`http://localhost/api/accounts/${id}`, {
 		method: "PATCH",
-		headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+		headers: { "content-type": "application/json", cookie: `ep_session=${token}`, origin: "http://localhost" },
 		body: JSON.stringify({ name: "Member", role: "user", disabled: false, canManageMailboxes: false, ...body }),
 	}), { params: Promise.resolve({ id }) });
 	return { ...fixture, token, patch };

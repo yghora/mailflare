@@ -29,12 +29,30 @@ import { handleDavRequest, isDavPath } from "./src/lib/dav/handler";
 import { guardMtaStsHost, isMtaStsHost } from "./src/lib/deliverability/mta-sts";
 export { RealtimeHub } from "./src/lib/realtime/hub";
 
+const EARLY_SECURITY_HEADERS: Record<string, string> = {
+	"Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+	"X-Content-Type-Options": "nosniff",
+};
+
+function withEarlySecurityHeaders(response: Response): Response {
+	if (response.status === 101) return response;
+	const headers = new Headers(response.headers);
+	for (const [name, value] of Object.entries(EARLY_SECURITY_HEADERS)) {
+		if (!headers.has(name)) headers.set(name, value);
+	}
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
+}
+
 export default {
 	async fetch(request: Request, rawEnv: CloudflareEnv, ctx: ExecutionContext) {
 		// An mta-sts.<domain> host serves the policy file and nothing else of the app.
 		const requestUrl = new URL(request.url);
 		const blocked = guardMtaStsHost({ hostname: requestUrl.hostname, pathname: requestUrl.pathname, method: request.method });
-		if (blocked) return blocked;
+		if (blocked) return withEarlySecurityHeaders(blocked);
 		// Redirect custom client webmail hosts (e.g. overmail.weph.com.br) to the canonical Overmail host
 		// so Turnstile, Passkeys, and sessions stay unified across unlimited client domains.
 		const canonicalHost = "overmail.overmidia.com";
@@ -53,12 +71,13 @@ export default {
 			const target = new URL(canonicalOrigin);
 			target.pathname = safePath;
 			target.search = requestUrl.search;
-			return Response.redirect(target.origin === canonicalOrigin ? target.toString() : canonicalOrigin, 302);
+			const location = target.origin === canonicalOrigin ? target.toString() : canonicalOrigin;
+			return new Response(null, { status: 302, headers: { Location: location, ...EARLY_SECURITY_HEADERS } });
 		}
 		// CalDAV/CardDAV use methods Next route handlers cannot express (PROPFIND, REPORT). They skip the D1 read
 		// session on purpose: a client that writes and then asks for changes must read its own writes.
 		if (isDavPath(requestUrl.pathname)) {
-			return (await handleDavRequest(request, withDatabase(withStorage(rawEnv)))) ?? new Response("Not found", { status: 404 });
+			return withEarlySecurityHeaders((await handleDavRequest(request, withDatabase(withStorage(rawEnv)))) ?? new Response("Not found", { status: 404 }));
 		}
 		// Global AI kill-switch: when AGENT_ENABLED !== "true", block every /api/agent/* endpoint at the edge
 		// (keeping GET /api/agent/availability returning { enabled: false } so the UI hides AI buttons cleanly).
@@ -67,9 +86,9 @@ export default {
 			(requestUrl.pathname === "/api/agent" || requestUrl.pathname.startsWith("/api/agent/"))
 		) {
 			if (requestUrl.pathname === "/api/agent/availability" && request.method === "GET") {
-				return Response.json({ enabled: false }, { status: 200, headers: { "Cache-Control": "no-store" } });
+				return Response.json({ enabled: false }, { status: 200, headers: { "Cache-Control": "no-store", ...EARLY_SECURITY_HEADERS } });
 			}
-			return Response.json({ error: "AI assistant is disabled" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+			return Response.json({ error: "AI assistant is disabled" }, { status: 403, headers: { "Cache-Control": "no-store", ...EARLY_SECURITY_HEADERS } });
 		}
 		// Reads go through a D1 session anchored at the client's bookmark cookie so D1 can serve
 		// them from read replicas; email/queue/scheduled below keep primary reads on purpose.
@@ -79,16 +98,16 @@ export default {
 		const url = requestUrl;
 		if (url.pathname === "/api/realtime") {
 			if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-				return new Response("Expected WebSocket upgrade", { status: 426 });
+				return new Response("Expected WebSocket upgrade", { status: 426, headers: EARLY_SECURITY_HEADERS });
 			}
 			if (!hasValidSessionMutationOrigin(request)) {
-				return new Response("Invalid origin", { status: 403 });
+				return new Response("Invalid origin", { status: 403, headers: EARLY_SECURITY_HEADERS });
 			}
 
 			const token = getSessionTokenFromRequest(request);
 			const auth = await getUserAndSessionId(env, token);
 			if (!auth || auth.user.disabled || auth.user.deletedAt) {
-				return new Response("Unauthorized", { status: 401 });
+				return new Response("Unauthorized", { status: 401, headers: EARLY_SECURITY_HEADERS });
 			}
 
 			const { user, sessionId } = auth;
