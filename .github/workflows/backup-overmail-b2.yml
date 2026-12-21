@@ -5,6 +5,12 @@ on:
     # 06:00 UTC = 03:00 BRT (America/Sao_Paulo) every day
     - cron: "0 6 * * *"
   workflow_dispatch:
+    inputs:
+      purge_legacy_plaintext:
+        description: "Purge legacy unencrypted B2 backups (r2/ and d1/*.sql.gz) after verifying encrypted backups exist"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -83,6 +89,7 @@ jobs:
           esac
 
       - name: Export Cloudflare D1, encrypt with age public key, and upload to Backblaze B2
+        if: ${{ inputs.purge_legacy_plaintext != true }}
         run: |
           set -euo pipefail
           STAMP="$(date -u '+%Y-%m-%d_%H%M')"
@@ -107,6 +114,7 @@ jobs:
           rclone delete "b2:${OVERMAIL_B2_BUCKET}/d1" --include "*.sql.gz.age" --min-age "${D1_RETENTION_DAYS}d"
 
       - name: Sync Cloudflare R2 to Backblaze B2 via rclone crypt (excluding config/signing-secret)
+        if: ${{ inputs.purge_legacy_plaintext != true }}
         run: |
           set -euo pipefail
           export RCLONE_CONFIG_B2_CRYPT_TYPE="crypt"
@@ -125,6 +133,34 @@ jobs:
             --retries 3 \
             --stats-one-line \
             --stats 30s
+
+      - name: Purge legacy unencrypted backups from Backblaze B2 (manual opt-in only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.purge_legacy_plaintext == true }}
+        run: |
+          set -euo pipefail
+          echo "Safety interlock: verifying encrypted D1 (.sql.gz.age) and r2-crypt/ exist before deleting legacy plaintext..."
+          ENC_D1_COUNT="$(rclone lsf "b2:${OVERMAIL_B2_BUCKET}/d1" --include "*.sql.gz.age" | wc -l)"
+          ENC_R2_COUNT="$(rclone size --json "b2:${OVERMAIL_B2_BUCKET}/r2-crypt" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.count || 0);")"
+          echo "Verified encrypted backups: d1(.sql.gz.age)=${ENC_D1_COUNT}, r2-crypt objects=${ENC_R2_COUNT}"
+          if [ "${ENC_D1_COUNT}" -lt 1 ] || [ "${ENC_R2_COUNT}" -lt 1 ]; then
+            echo "Refusing to purge legacy plaintext: encrypted backups are missing!" >&2
+            exit 1
+          fi
+
+          echo "Deleting legacy unencrypted d1/*.sql.gz (keeping *.sql.gz.age intact)..."
+          rclone delete "b2:${OVERMAIL_B2_BUCKET}/d1" --include "*.sql.gz" --b2-versions --b2-hard-delete --retries 3
+
+          echo "Deleting legacy unencrypted r2/ prefix (keeping r2-crypt/ intact)..."
+          rclone delete "b2:${OVERMAIL_B2_BUCKET}/r2" --b2-versions --b2-hard-delete --fast-list --transfers 16 --checkers 16 --retries 3
+
+          echo "Verifying legacy plaintext paths are empty..."
+          REM_D1="$(rclone lsf "b2:${OVERMAIL_B2_BUCKET}/d1" --include "*.sql.gz" | wc -l)"
+          REM_R2="$(rclone size --json "b2:${OVERMAIL_B2_BUCKET}/r2" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.count || 0);")"
+          echo "Remaining legacy plaintext: d1(*.sql.gz)=${REM_D1}, r2/=${REM_R2}"
+          if [ "${REM_D1}" -ne 0 ] || [ "${REM_R2}" -ne 0 ]; then
+            echo "Legacy plaintext cleanup incomplete!" >&2
+            exit 1
+          fi
 
       - name: Verify encrypted backups on Backblaze B2
         run: |
