@@ -38,19 +38,22 @@ export default {
 		// Redirect custom client webmail hosts (e.g. overmail.weph.com.br) to the canonical Overmail host
 		// so Turnstile, Passkeys, and sessions stay unified across unlimited client domains.
 		const canonicalHost = "overmail.overmidia.com";
+		const canonicalOrigin = `https://${canonicalHost}`;
 		const host = requestUrl.hostname.toLowerCase();
 		if (
 			request.method === "GET" &&
 			host !== canonicalHost &&
 			host !== "localhost" &&
 			host !== "127.0.0.1" &&
-			!host.endsWith(".workers.dev") &&
 			!isDavPath(requestUrl.pathname) &&
 			!requestUrl.pathname.startsWith("/api/") &&
 			!requestUrl.pathname.startsWith("/.well-known/")
 		) {
-			const target = new URL(requestUrl.pathname + requestUrl.search, `https://${canonicalHost}`);
-			return Response.redirect(target.toString(), 302);
+			const safePath = `/${requestUrl.pathname.replace(/^\/+/, "")}`;
+			const target = new URL(canonicalOrigin);
+			target.pathname = safePath;
+			target.search = requestUrl.search;
+			return Response.redirect(target.origin === canonicalOrigin ? target.toString() : canonicalOrigin, 302);
 		}
 		// CalDAV/CardDAV use methods Next route handlers cannot express (PROPFIND, REPORT). They skip the D1 read
 		// session on purpose: a client that writes and then asks for changes must read its own writes.

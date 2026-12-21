@@ -2,11 +2,16 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "mailflare",
 	"main": "./worker.ts",
+	"workers_dev": false,
 	"compatibility_date": "2026-05-20",
 	"keep_vars": true,
 	"vars": {
 		"SYSTEM_EMAIL_FROM": "no-reply@overmidia.com",
-		"NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAG3n3pN6ohMOq7Ro"
+		"NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAG3n3pN6ohMOq7Ro",
+		"OUTBOUND_MAX_EMAILS_PER_HOUR": "30",
+		"OUTBOUND_MAX_RECIPIENTS_PER_DAY": "150",
+		"OUTBOUND_MAX_SCHEDULE_DAYS": "90",
+		"OUTBOUND_MAX_SCHEDULED_JOBS": "50"
 	},
 	"compatibility_flags": [
 		"nodejs_compat",

@@ -25,6 +25,7 @@ import { getComposePreferences } from "@/lib/compose/preferences";
 import { getMailboxDomainAddresses } from "@/lib/mailboxes/domain-addresses";
 import { findVerifiedSendAs, resolveSendAsRoute } from "@/lib/send-as/service";
 import { assertNoSuppressedRecipients, dropSuppressedRecipients } from "@/lib/deliverability/suppression";
+import { assertOutboundSendLimits, assertScheduleWithinHorizon, extractScheduleVersion } from "@/lib/email/outbound-limits";
 
 export type SendEmailInput = {
 	userId: string;
@@ -106,9 +107,24 @@ export async function sendEmail(
 	const to = toRecipientList(input.to);
 	const cc = toRecipientList(input.cc);
 	const bcc = toRecipientList(input.bcc);
+	const totalRecipients = to.length + cc.length + bcc.length;
 	if (to.length === 0) throw new Error("At least one recipient is required");
-	if (to.length + cc.length + bcc.length > MAX_RECIPIENTS) {
+	if (totalRecipients > MAX_RECIPIENTS) {
 		throw new Error(`A message can have at most ${MAX_RECIPIENTS} recipients`);
+	}
+	const requestedSchedule = input.scheduledAt ? new Date(input.scheduledAt) : null;
+	const userScheduledAt = requestedSchedule && requestedSchedule.getTime() > Date.now()
+		? requestedSchedule
+		: null;
+	if (userScheduledAt) {
+		assertScheduleWithinHorizon(env, userScheduledAt);
+	}
+	if (!input.automatic) {
+		await assertOutboundSendLimits(env, db, {
+			userId: input.userId,
+			recipientCount: totalRecipients,
+			isScheduled: !!userScheduledAt,
+		});
 	}
 	// Before anything is stored: a refused send leaves no draft, contact or job behind.
 	await assertNoSuppressedRecipients(env, sender.fromAddr, [...to, ...cc, ...bcc]);
@@ -126,10 +142,6 @@ export async function sendEmail(
 	}
 
 	const messageId = newId("msg");
-	const requestedSchedule = input.scheduledAt ? new Date(input.scheduledAt) : null;
-	const userScheduledAt = requestedSchedule && requestedSchedule.getTime() > Date.now()
-		? requestedSchedule
-		: null;
 	// An explicit schedule wins; otherwise an undoable send waits out the user's undo window.
 	const undoSeconds = !userScheduledAt && input.undoSend ? (await getComposePreferences(env, input.userId)).undoSendSeconds : 0;
 	const scheduledAt = userScheduledAt ?? (undoSeconds > 0 ? new Date(Date.now() + undoSeconds * 1000) : null);
@@ -168,6 +180,7 @@ export async function sendEmail(
 	}
 
 	const jobId = newId("job");
+	const scheduleVersion = scheduledAt ? newId("sv") : undefined;
 	await db.insert(outboundJobs).values({
 		id: jobId,
 		userId: input.userId,
@@ -181,6 +194,7 @@ export async function sendEmail(
 			bcc,
 			mailboxId: sender.mailboxId,
 			attachments: attachments.map(({ content: _content, ...attachment }) => attachment),
+			...(scheduleVersion ? { scheduleVersion } : {}),
 		}),
 		scheduledAt,
 	});
@@ -198,7 +212,7 @@ export async function sendEmail(
 		attachments,
 	};
 	if (scheduledAt) {
-		await enqueueScheduledDelivery(env, delivery, scheduledAt);
+		await enqueueScheduledDelivery(env, delivery, scheduledAt, scheduleVersion);
 		if (userScheduledAt) {
 			return { messageId, scheduled: true, scheduledAt: scheduledAt.toISOString() };
 		}
@@ -374,6 +388,8 @@ export type OutboundQueueMessage = {
 	jobId: string;
 	messageId: string;
 	scheduledAt: string;
+	/** Monotonic token bumped on each reschedule; stale queue messages carrying an older version are dropped without re-enqueuing. */
+	scheduleVersion?: string;
 };
 
 /** Wakes the outbound queue when a job is due; runs again at the delay cap for later times. */
@@ -382,6 +398,7 @@ export async function enqueueOutboundJob(
 	jobId: string,
 	messageId: string,
 	scheduledAt: Date,
+	scheduleVersion?: string,
 ): Promise<void> {
 	const delaySeconds = Math.min(
 		MAX_QUEUE_DELAY_SECONDS,
@@ -393,6 +410,7 @@ export async function enqueueOutboundJob(
 			jobId,
 			messageId,
 			scheduledAt: scheduledAt.toISOString(),
+			...(scheduleVersion ? { scheduleVersion } : {}),
 		},
 		{ delaySeconds },
 	);
@@ -402,8 +420,9 @@ async function enqueueScheduledDelivery(
 	env: CloudflareEnv,
 	delivery: PreparedDelivery,
 	scheduledAt: Date,
+	scheduleVersion?: string,
 ): Promise<void> {
-	await enqueueOutboundJob(env, delivery.jobId, delivery.messageId, scheduledAt);
+	await enqueueOutboundJob(env, delivery.jobId, delivery.messageId, scheduledAt, scheduleVersion);
 }
 
 function deliveryFromJob(jobId: string, messageId: string, payload: string): PreparedDelivery {
@@ -479,12 +498,18 @@ export async function processOutboundQueue(
 		.where(eq(outboundJobs.id, payload.jobId))
 		.limit(1);
 	if (!job || job.status !== "queued") return;
+	// Drop superseded queue copies created before a reschedule so rescheduling cannot
+	// multiply active queue chains. Legacy jobs with no `scheduleVersion` in payload keep working.
+	const storedVersion = extractScheduleVersion(job.payload);
+	if (storedVersion && payload.scheduleVersion !== storedVersion) {
+		return;
+	}
 	// The job row is authoritative: rescheduling edits it while queued messages
 	// already in flight still carry the old time.
 	const scheduledAt = job.scheduledAt ?? new Date(payload.scheduledAt);
 	const delivery = deliveryFromJob(payload.jobId, payload.messageId, job.payload);
 	if (scheduledAt.getTime() > Date.now()) {
-		await enqueueScheduledDelivery(env, delivery, scheduledAt);
+		await enqueueScheduledDelivery(env, delivery, scheduledAt, storedVersion);
 		return;
 	}
 	// Load first: a failure here must leave the job queued so the queue retry can send it.

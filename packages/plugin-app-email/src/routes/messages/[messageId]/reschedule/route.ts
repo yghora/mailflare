@@ -5,7 +5,7 @@ import { messages } from "@mailflare/plugin-sdk/host/db/schema";
 import { getCurrentUser } from "@mailflare/plugin-sdk/host/lib/auth/cookies";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
 import { getMailboxAccessLevel } from "@mailflare/plugin-sdk/host/lib/mailboxes/access";
-import { getScheduledTime, rescheduleScheduledSend } from "@mailflare/plugin-sdk/host/lib/email/scheduled";
+import { assertScheduleWithinHorizon, getScheduledTime, rescheduleScheduledSendWithVersion } from "@mailflare/plugin-sdk/host/lib/email/scheduled";
 import { enqueueOutboundJob } from "@mailflare/plugin-sdk/host/lib/email/send";
 import type { RescheduleMessagePayload } from "./types";
 import { getRescheduledAt } from "./utils";
@@ -30,6 +30,11 @@ async function postHandler(
 	if (!scheduledAt) {
 		return NextResponse.json({ error: "Choose a future send time" }, { status: 400 });
 	}
+	try {
+		assertScheduleWithinHorizon(env, scheduledAt);
+	} catch (error) {
+		return NextResponse.json({ error: error instanceof Error ? error.message : "Scheduled time is too far in the future" }, { status: 400 });
+	}
 
 	const db = getDb(env);
 	const [message] = await db
@@ -48,11 +53,11 @@ async function postHandler(
 	if (message.direction !== "outbound" || message.status !== "queued" || !(await getScheduledTime(db, message.id))) {
 		return NextResponse.json({ error: "This message is not scheduled" }, { status: 409 });
 	}
-	const jobId = await rescheduleScheduledSend(db, message.id, scheduledAt);
-	if (!jobId) {
+	const rescheduled = await rescheduleScheduledSendWithVersion(db, message.id, scheduledAt);
+	if (!rescheduled) {
 		return NextResponse.json({ error: "This message is already being sent" }, { status: 409 });
 	}
-	await enqueueOutboundJob(env, jobId, message.id, scheduledAt);
+	await enqueueOutboundJob(env, rescheduled.jobId, message.id, scheduledAt, rescheduled.scheduleVersion);
 	return NextResponse.json({ ok: true, scheduledAt: scheduledAt.toISOString() });
 }
 

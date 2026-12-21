@@ -33,9 +33,11 @@ export default function AccountDetailsPage() {
 	const [saving, setSaving] = useState(false);
 	const [message, setMessage] = useState<string | null>(null);
 	const [avatarVersion, setAvatarVersion] = useState(0);
-	// The address as stored: changing it asks the administrator to confirm it is them.
+	// The addresses as stored: changing either asks the administrator to confirm it is them.
 	const [savedForwarding, setSavedForwarding] = useState<string | null>(null);
+	const [savedResetEmail, setSavedResetEmail] = useState<string | null>(null);
 	const [confirmingForwarding, setConfirmingForwarding] = useState(false);
+	const [confirmingResetEmail, setConfirmingResetEmail] = useState(false);
 	const { status: securityStatus } = useSecurityStatus();
 
 	useEffect(() => {
@@ -43,13 +45,25 @@ export default function AccountDetailsPage() {
 			.then((loaded) => {
 				setAccount(loaded);
 				setSavedForwarding(normalizeForwarding(loaded.forwardingEmail));
+				setSavedResetEmail(normalizeForwarding(loaded.resetEmail));
 			})
 			.catch((error) => setMessage(error instanceof Error ? error.message : t("account.loadFailed")));
 	}, [id, t]);
 
 	function onSave() {
 		if (!account) return;
-		if (account.canForwardEmail && normalizeForwarding(account.forwardingEmail) !== savedForwarding) setConfirmingForwarding(true);
+		const forwardingChanged = account.canForwardEmail && normalizeForwarding(account.forwardingEmail) !== savedForwarding;
+		const resetEmailChanged = normalizeForwarding(account.resetEmail) !== savedResetEmail;
+		if (forwardingChanged && resetEmailChanged) {
+			setMessage(
+				locale === "pt-BR"
+					? "Salve o e-mail de recuperação e o encaminhamento em etapas separadas (cada um exige confirmação)."
+					: "Save the recovery email and the forwarding address separately (each requires verification).",
+			);
+			return;
+		}
+		if (forwardingChanged) setConfirmingForwarding(true);
+		else if (resetEmailChanged) setConfirmingResetEmail(true);
 		else void saveDetails();
 	}
 
@@ -60,6 +74,7 @@ export default function AccountDetailsPage() {
 		try {
 			await saveManagedAccount(account, stepUpToken);
 			setSavedForwarding(normalizeForwarding(account.forwardingEmail));
+			setSavedResetEmail(normalizeForwarding(account.resetEmail));
 			setMessage(t("account.updated"));
 		} catch (error) {
 			setMessage(error instanceof Error ? error.message : t("account.updateFailed"));
@@ -203,6 +218,20 @@ export default function AccountDetailsPage() {
 				onAuthorized={async (token) => {
 					await saveDetails(token);
 					setConfirmingForwarding(false);
+				}}
+			/>
+			<StepUpDialog
+				open={confirmingResetEmail}
+				hasPassword={securityStatus?.passwordSet ?? true}
+				hasPasskey={(securityStatus?.passkeys.length ?? 0) > 0}
+				requireSecondFactor={securityStatus?.requireSecondFactor ?? false}
+				totpEnabled={securityStatus?.totpEnabled ?? false}
+				action="admin.recovery_email"
+				targetUserId={id}
+				onOpenChange={setConfirmingResetEmail}
+				onAuthorized={async (token) => {
+					await saveDetails(token);
+					setConfirmingResetEmail(false);
 				}}
 			/>
 			{message && <p role="status" className="text-sm text-neutral-500">{message}</p>}

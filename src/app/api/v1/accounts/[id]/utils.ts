@@ -10,6 +10,7 @@ import { getLicenseEntitlements } from "@/lib/licenses/service";
 import { getAccountSeatError } from "@/lib/licenses/seats";
 import { AccountSecurityChangedError, PasskeyOnlyPasswordError, selectAccountById, updateAccountCredentials } from "@/app/api/accounts/[id]/utils";
 import { deleteUserSessions } from "@/lib/auth/session";
+import { bumpSecurityVersion } from "@/lib/auth/webauthn/grants";
 import { createAuditLog } from "@/lib/mailboxes/audit";
 import type { AdminAccountRouteParams } from "./types";
 
@@ -58,8 +59,13 @@ export async function PATCH(request: Request, { params }: AdminAccountRouteParam
 	// A forwarding address receives a copy of the account's mail. An API key cannot present the
 	// step-up proof the web UI asks for, so a key may only set it on accounts it manages (the same
 	// authority it already has to reset their password), never on its owner's own account.
-	if (account.id === auth.userId && parsed.data.forwardingEmail !== undefined && parsed.data.forwardingEmail !== account.forwardingEmail) {
+	const forwardingChanged = parsed.data.forwardingEmail !== undefined && parsed.data.forwardingEmail !== account.forwardingEmail;
+	const resetEmailChanged = parsed.data.resetEmail !== undefined && parsed.data.resetEmail !== (account.resetEmail ?? null);
+	if (account.id === auth.userId && forwardingChanged) {
 		return NextResponse.json({ error: "Change your own forwarding address from the web app, where it asks you to confirm it is you", code: "verification_required" }, { status: 403 });
+	}
+	if (account.id === auth.userId && resetEmailChanged) {
+		return NextResponse.json({ error: "Change your own recovery email from the web app, where it asks you to confirm it is you", code: "verification_required" }, { status: 403 });
 	}
 	try {
 		await updateAccountCredentials(db, id, { name: parsed.data.name, password: parsed.data.password ?? null });
@@ -81,15 +87,20 @@ export async function PATCH(request: Request, { params }: AdminAccountRouteParam
 			metadata: { ipAddress: request.headers.get("cf-connecting-ip") ?? "unknown" },
 		});
 	}
+	const disabled = account.isPrimaryAdmin ? false : parsed.data.disabled;
+	const newlyDisabled = !account.disabled && disabled;
 	await db.update(users).set({
 		role: account.isPrimaryAdmin ? "admin" : parsed.data.role,
-		disabled: account.isPrimaryAdmin ? false : parsed.data.disabled,
+		disabled,
 		canManageMailboxes: parsed.data.canManageMailboxes,
 		...(isPrimaryAdmin(auth.user) && parsed.data.canManageDomains !== undefined ? { canManageDomains: parsed.data.canManageDomains } : {}),
 		...(isPrimaryAdmin(auth.user) && parsed.data.canManageUsers !== undefined ? { canManageUsers: parsed.data.canManageUsers } : {}),
 		...(parsed.data.calendarEnabled !== undefined ? { calendarEnabled: parsed.data.calendarEnabled } : {}),
 		...(parsed.data.driveEnabled !== undefined ? { driveEnabled: parsed.data.driveEnabled } : {}),
+		...(parsed.data.resetEmail !== undefined ? { resetEmail: parsed.data.resetEmail } : {}),
 		...(parsed.data.forwardingEmail !== undefined ? { forwardingEmail: parsed.data.forwardingEmail } : {}),
 	}).where(eq(users.id, id));
+	if (newlyDisabled) await deleteUserSessions(env, id);
+	if (forwardingChanged || resetEmailChanged || newlyDisabled) await bumpSecurityVersion(db, id);
 	return NextResponse.json({ ok: true });
 }

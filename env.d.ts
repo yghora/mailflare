@@ -112,4 +112,12 @@ interface CloudflareEnv {
 	VAPID_PRIVATE_KEY?: string;
 	/** Contact URI for VAPID, e.g. mailto:admin@example.com or https://mail.example.com. */
 	VAPID_SUBJECT?: string;
+	/** Max outbound emails per user per rolling hour (default: 30). */
+	OUTBOUND_MAX_EMAILS_PER_HOUR?: string;
+	/** Max outbound recipients per user per rolling 24h window (default: 150). */
+	OUTBOUND_MAX_RECIPIENTS_PER_DAY?: string;
+	/** Max days into the future a scheduled email may be set (default: 90). */
+	OUTBOUND_MAX_SCHEDULE_DAYS?: string;
+	/** Max concurrent queued scheduled emails per user (default: 50). */
+	OUTBOUND_MAX_SCHEDULED_JOBS?: string;
 }

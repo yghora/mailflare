@@ -44,7 +44,8 @@ export type AccountSummary = {
 /** Resolve tokens to live, enabled users; dead tokens are dropped. */
 export async function resolveAccounts(env: CloudflareEnv, tokens: string[]): Promise<AccountSummary[]> {
 	if (tokens.length === 0) return [];
-	const db = getDb(env);
+	// Read from the primary so newly revoked sessions or disabled/deleted accounts disappear immediately.
+	const db = getDb({ DB: env.DB_PRIMARY ?? env.DB });
 	const hashes = await Promise.all(tokens.map((token) => hashSessionToken(token)));
 	const rows = await db
 		.select({ tokenHash: sessions.tokenHash, user: users })
@@ -55,7 +56,7 @@ export async function resolveAccounts(env: CloudflareEnv, tokens: string[]): Pro
 	const accounts: AccountSummary[] = [];
 	for (let i = 0; i < tokens.length; i++) {
 		const user = byHash.get(hashes[i]);
-		if (!user || user.disabled) continue;
+		if (!user || user.disabled || user.deletedAt) continue;
 		accounts.push({
 			userId: user.id,
 			email: user.email,

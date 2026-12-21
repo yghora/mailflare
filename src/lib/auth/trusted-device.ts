@@ -215,3 +215,50 @@ export async function attachTrustedDeviceCookie(
 		maxAge: TRUSTED_DEVICE_MAX_AGE,
 	});
 }
+
+/**
+ * Removes `userId`'s entry from the trusted-device cookie (e.g. on explicit logout),
+ * keeping valid entries belonging to other accounts signed in on the same browser.
+ */
+export async function removeTrustedDeviceCookieEntry(
+	env: CloudflareEnv,
+	request: Request,
+	response: NextResponse,
+	userId: string,
+): Promise<void> {
+	const existingRaw = readCookieFromRequest(request, TRUSTED_DEVICE_COOKIE);
+	if (!existingRaw) return;
+	const secret = trustedDeviceSecret(env);
+	if (!secret) {
+		response.cookies.set(TRUSTED_DEVICE_COOKIE, "", {
+			httpOnly: true,
+			secure: process.env.NODE_ENV === "production",
+			sameSite: "lax",
+			path: "/",
+			maxAge: 0,
+		});
+		return;
+	}
+
+	const nowSeconds = Math.floor(Date.now() / 1000);
+	const keptEntries: string[] = [];
+	let removed = false;
+	const entries = existingRaw.split(ENTRY_SEPARATOR).filter(Boolean).slice(0, MAX_TRUSTED_USERS);
+	for (const entry of entries) {
+		const payload = await verifyEntry(secret, entry, nowSeconds);
+		if (!payload || payload.u === userId) {
+			removed = true;
+			continue;
+		}
+		keptEntries.push(entry);
+	}
+	if (!removed) return;
+
+	response.cookies.set(TRUSTED_DEVICE_COOKIE, keptEntries.join(ENTRY_SEPARATOR), {
+		httpOnly: true,
+		secure: process.env.NODE_ENV === "production",
+		sameSite: "lax",
+		path: "/",
+		maxAge: keptEntries.length > 0 ? TRUSTED_DEVICE_MAX_AGE : 0,
+	});
+}

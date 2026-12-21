@@ -16,7 +16,13 @@ export function hasPasswordHash(hash: string | null | undefined): hash is string
 	return !!hash && hash !== PASSWORDLESS_PASSWORD_HASH && hash.startsWith("$2");
 }
 
+/** Valid cost-12 bcrypt hash used when the user does not exist or has no password, eliminating login timing oracles. */
+const DUMMY_BCRYPT_HASH = "$2b$12$JNcsUOEPelTS7nXs9wIaNuSK7MXyJWWvrmNWEfOHMmFNMZwyVUcxa";
+
 export function verifyPassword(password: string, hash: string | null | undefined): boolean {
-	if (!hasPasswordHash(hash)) return false;
+	if (!hasPasswordHash(hash)) {
+		bcrypt.compareSync(password, DUMMY_BCRYPT_HASH);
+		return false;
+	}
 	return bcrypt.compareSync(password, hash);
 }

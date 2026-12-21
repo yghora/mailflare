@@ -18,13 +18,13 @@ export function assertSafeImapHost(host: string): void {
 	if (isForbiddenHostname(value)) throw new Error("IMAP host is not allowed");
 }
 
-/** A public-looking name can still resolve to a private address. */
+/** A public-looking name can still resolve to a private address (or fail public DNS on split-horizon hosts). */
 export async function assertImapHostResolvesPublic(host: string): Promise<void> {
 	const value = host.trim().toLowerCase().replace(/\.$/, "");
 	if (value.includes(":") || /^[\d.]+$/.test(value)) return;
 	const [v4, v6] = await Promise.all([queryDns(value, "A"), queryDns(value, "AAAA")]);
-	// A name with no records is left to fail at connect time.
-	if ([...v4, ...v6].some((address) => !isPublicAddress(address))) {
+	const addresses = [...v4, ...v6];
+	if (addresses.length === 0 || addresses.some((address) => !isPublicAddress(address))) {
 		throw new Error("Private IMAP hosts are not allowed");
 	}
 }

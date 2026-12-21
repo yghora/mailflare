@@ -10,15 +10,22 @@ function clientRateLimitKey(request: Request): string {
 	return getClientIp(request) ?? "unknown";
 }
 
-/** Mobile sign-ins have their own, stricter budget (they skip Turnstile). */
+/**
+ * Mobile sign-ins have their own, stricter budget (they skip Turnstile).
+ * Fails closed in production if the rate-limit binding is missing or errors.
+ */
 export async function allowDeviceLoginAttempt(env: CloudflareEnv, request: Request): Promise<boolean> {
+	const failOpen = process.env.NODE_ENV !== "production";
 	const limiter = env.DEVICE_LOGIN_RATE_LIMIT ?? env.LOGIN_RATE_LIMIT;
-	if (!limiter) return true;
+	if (!limiter) {
+		if (!failOpen) console.warn("Device login refused: rate limiter is not bound");
+		return failOpen;
+	}
 	try {
 		return (await limiter.limit({ key: `device:${clientRateLimitKey(request)}` })).success;
 	} catch (error) {
 		console.warn("Device login rate limiter unavailable", error);
-		return true;
+		return failOpen;
 	}
 }
 

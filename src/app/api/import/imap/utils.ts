@@ -4,6 +4,7 @@ import type { ImapImportSpec } from "@/lib/import/jobs-types";
 import type { ImapImportRequest } from "./types";
 
 const MAX_IMAP_SOURCES = 200;
+const ALLOWED_IMAP_PORTS = new Set([993, 143]);
 
 export function parseImapImportRequest(input: ImapImportRequest): {
 	mailboxId: string;
@@ -23,7 +24,7 @@ export function parseImapImportRequest(input: ImapImportRequest): {
 
 	if (!input.mailboxId) throw new Error("Mailbox is required");
 	if (!host) throw new Error("IMAP host is required");
-	if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("IMAP port is invalid");
+	if (!Number.isInteger(port) || !ALLOWED_IMAP_PORTS.has(port)) throw new Error("IMAP port must be 993 or 143");
 	if (!username || !password) throw new Error("IMAP username and password are required");
 	if (sources.length === 0) throw new Error("Select at least one folder to import");
 

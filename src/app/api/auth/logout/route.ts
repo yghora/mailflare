@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getEnv } from "@/lib/cloudflare";
 import { deleteSession, getUserFromSession, SESSION_COOKIE } from "@/lib/auth/session";
+import { removeTrustedDeviceCookieEntry } from "@/lib/auth/trusted-device";
 import { ACCOUNTS_COOKIE, cookieOptions, parseAccountTokens, resolveAccounts, serializeAccountTokens } from "@/lib/auth/accounts";
 import { recordAuthActivity } from "@/lib/auth/activity";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
@@ -13,9 +14,13 @@ export async function POST(request: Request) {
 	const authorization = request.headers.get("Authorization");
 	const bearerToken = authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() : undefined;
 	const token = bearerToken || jar.get(SESSION_COOKIE)?.value;
+	let loggedOutUserId: string | null = null;
 	if (token) {
 		const user = await getUserFromSession(env, token);
-		if (user) await recordAuthActivity(env, { action: "auth.logout", userId: user.id, request });
+		if (user) {
+			loggedOutUserId = user.id;
+			await recordAuthActivity(env, { action: "auth.logout", userId: user.id, request });
+		}
 		await deleteSession(env, token);
 	}
 
@@ -33,5 +38,8 @@ export async function POST(request: Request) {
 		serializeAccountTokens(remaining.map((account) => account.token)),
 		cookieOptions(remaining.length ? undefined : 0),
 	);
+	if (loggedOutUserId) {
+		await removeTrustedDeviceCookieEntry(env, request, response, loggedOutUserId);
+	}
 	return response;
 }

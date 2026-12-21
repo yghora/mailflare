@@ -1,8 +1,10 @@
 import { and, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { getDb } from "@/db";
-import { domains, sessions, users } from "@/db/schema";
+import { domains, users } from "@/db/schema";
 import { EXTERNAL_ZONE_ID } from "@/lib/domains/external";
 import { canManageUsers, isPrimaryAdmin } from "@/lib/auth/admin";
+import { deleteUserSessions } from "@/lib/auth/session";
+import { bumpSecurityVersion } from "@/lib/auth/webauthn/grants";
 import type { SessionUser } from "@/lib/auth/types";
 import { emitAccountEvent } from "@/lib/apps/registers";
 import { getAccountSeatError } from "@/lib/licenses/seats";
@@ -55,7 +57,12 @@ export async function deleteAccounts(env: CloudflareEnv, actor: SessionUser, inp
 	const now = new Date();
 	for (const group of chunks(ids)) {
 		await db.update(users).set({ deletedAt: now, disabled: true }).where(inArray(users.id, group));
-		await db.delete(sessions).where(inArray(sessions.userId, group));
+	}
+	// Revoke all sessions, API/device/app keys, and bump securityVersion so restoring an account
+	// never resurrects prior credentials or 30-day trusted-device cookies.
+	for (const id of ids) {
+		await deleteUserSessions(env, id);
+		await bumpSecurityVersion(db, id);
 	}
 	return { ok: true, deleted: ids.length };
 }

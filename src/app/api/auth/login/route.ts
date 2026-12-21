@@ -38,9 +38,10 @@ export async function POST(request: Request) {
 
 	const db = getDb(env);
 	const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
-	// A passwordless account has no usable password; it still takes the same
-	// generic error so the response cannot be used to enumerate accounts.
-	if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+	// Always execute bcrypt even when the email does not exist or is passwordless so response
+	// latency cannot be used as an account-enumeration timing oracle.
+	const passwordValid = verifyPassword(parsed.data.password, user?.passwordHash);
+	if (!user || !passwordValid) {
 		return authError("invalid_credentials", 401);
 	}
 	if (user.disabled || user.deletedAt) return authError("account_disabled", 403);

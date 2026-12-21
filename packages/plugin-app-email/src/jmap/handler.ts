@@ -31,11 +31,15 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 	}
 	if (!path.startsWith("/jmap/")) return null;
 
-	// Basic carries the key as a password: a key not seen recently spends the guess budget. Plain HTTP stays
-	// accepted for existing LAN/Docker clients (unlike the DAV/IMAP helper, which requires HTTPS).
+	// Both Basic and Bearer carry secrets accepted by `authenticateApiRequest`: any uncached key spends
+	// the guess budget so brute-forcing app passwords via Bearer cannot bypass `DEVICE_LOGIN_RATE_LIMIT`.
+	// Cached valid credentials bypass the limiter at zero cost for real JMAP/mobile clients.
+	const authHeader = request.headers.get("Authorization") ?? "";
 	const basic = basicPassword(request);
-	if (basic !== null) {
-		if (!(await allowAppPasswordGuess(env, request, basic))) return new Response(JSON.stringify({ error: "Too many attempts" }), { status: 429, headers: { ...JSON_HEADERS, "Retry-After": "60" } });
+	const bearer = /^bearer\s+/i.test(authHeader) ? authHeader.slice(7).trim() || null : null;
+	const candidateSecret = basic ?? bearer;
+	if (candidateSecret !== null) {
+		if (!(await allowAppPasswordGuess(env, request, candidateSecret))) return new Response(JSON.stringify({ error: "Too many attempts" }), { status: 429, headers: { ...JSON_HEADERS, "Retry-After": "60" } });
 	}
 	const auth = await authenticateApiRequest(env, request, "jmap");
 	if (!auth) {

@@ -12,6 +12,7 @@ import { recordAuthActivity } from "@/lib/auth/activity";
 import { consumeLoginChallenge, createLoginChallenge, getLoginChallengeUserId } from "@/lib/auth/login-challenge";
 import { verifySecondFactor } from "@/lib/auth/mfa";
 import { clearSecondFactorAttempt, reserveSecondFactorAttempt } from "@/lib/auth/second-factor-attempts";
+import { clearFailedDeviceLoginAttempts, isDeviceLoginAccountLocked, recordFailedDeviceLoginAttempt } from "@/lib/auth/device-login-attempts";
 import { countUnusedRecoveryCodes } from "@/lib/auth/recovery-codes";
 import { createDeviceKey, revokeDeviceKey } from "@/lib/auth/device-keys";
 import { authenticateApiRequest } from "@/lib/api/key-auth";
@@ -44,7 +45,16 @@ export async function POST(request: Request) {
 	let userId: string;
 	if ("password" in parsed.data) {
 		const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email)).limit(1);
-		if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) return json({ error: "Invalid credentials" }, 401);
+		if (user && (await isDeviceLoginAccountLocked(env, user.id))) {
+			return json({ error: "Too many sign-in attempts. Try again later." }, 429, { "Retry-After": "900" });
+		}
+		// Always execute bcrypt even when the email does not exist so timing cannot enumerate accounts.
+		const passwordValid = verifyPassword(parsed.data.password, user?.passwordHash);
+		if (!user || !passwordValid) {
+			if (user) await recordFailedDeviceLoginAttempt(env, user.id, request);
+			return json({ error: "Invalid credentials" }, 401);
+		}
+		await clearFailedDeviceLoginAttempts(env, user.id);
 		if (user.disabled || user.deletedAt) return json({ error: "Account disabled" }, 403);
 		if (user.requireSecondFactor) {
 			// The app can only finish with TOTP or a recovery code. Without one of

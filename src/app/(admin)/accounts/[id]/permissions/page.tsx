@@ -35,10 +35,19 @@ export default function AccountPermissionsPage() {
 	const [transferring, setTransferring] = useState(false);
 	const [adminSecurity, setAdminSecurity] = useState<SecurityStatus | null>(null);
 	const [pendingTransfer, setPendingTransfer] = useState(false);
+	const [savedPrivileges, setSavedPrivileges] = useState<{ role: ManagedAccount["role"]; canManageDomains: boolean; canManageUsers: boolean } | null>(null);
+	const [confirmingRoleChange, setConfirmingRoleChange] = useState(false);
 
 	useEffect(() => {
 		void fetchManagedAccount(id)
-			.then(setAccount)
+			.then((loaded) => {
+				setAccount(loaded);
+				setSavedPrivileges({
+					role: loaded.role,
+					canManageDomains: loaded.canManageDomains,
+					canManageUsers: loaded.canManageUsers,
+				});
+			})
 			.catch((error) => setMessage(error instanceof Error ? error.message : t("account.permissions.loadFailed")));
 		void loadSecurityStatus().then(setAdminSecurity).catch(() => undefined);
 	}, [id, t]);
@@ -56,12 +65,28 @@ export default function AccountPermissionsPage() {
 			.catch(() => undefined);
 	}, [isPrimary, currentUser?.id]);
 
-	async function savePermissions() {
+	function onSavePermissions() {
+		if (!account) return;
+		const privilegeChanged = !!savedPrivileges && (
+			account.role !== savedPrivileges.role ||
+			account.canManageDomains !== savedPrivileges.canManageDomains ||
+			account.canManageUsers !== savedPrivileges.canManageUsers
+		);
+		if (privilegeChanged) setConfirmingRoleChange(true);
+		else void savePermissions();
+	}
+
+	async function savePermissions(stepUpToken?: string) {
 		if (!account) return;
 		setSaving(true);
 		setMessage(null);
 		try {
-			await saveManagedAccount(account);
+			await saveManagedAccount(account, stepUpToken);
+			setSavedPrivileges({
+				role: account.role,
+				canManageDomains: account.canManageDomains,
+				canManageUsers: account.canManageUsers,
+			});
 			// Editing your own flags changes what your navigation shows; drop the cached user.
 			if (currentUser?.id === account.id) clearCurrentUserCache();
 			setMessage(t("account.permissions.updated"));
@@ -214,7 +239,7 @@ export default function AccountPermissionsPage() {
 				</table>
 			</section>
 			{editable && (
-				<Button onClick={() => void savePermissions()} disabled={saving}>
+				<Button onClick={onSavePermissions} disabled={saving}>
 					{saving ? t("common.saving") : t("account.permissions.save")}
 				</Button>
 			)}
@@ -303,6 +328,20 @@ export default function AccountPermissionsPage() {
 				onAuthorized={async (token) => {
 					await confirmTransfer(token);
 					setPendingTransfer(false);
+				}}
+			/>
+			<StepUpDialog
+				open={confirmingRoleChange}
+				hasPassword={adminSecurity?.passwordSet ?? true}
+				hasPasskey={(adminSecurity?.passkeys.length ?? 0) > 0}
+				requireSecondFactor={adminSecurity?.requireSecondFactor ?? false}
+				totpEnabled={adminSecurity?.totpEnabled ?? false}
+				action="admin.role_change"
+				targetUserId={id}
+				onOpenChange={setConfirmingRoleChange}
+				onAuthorized={async (token) => {
+					await savePermissions(token);
+					setConfirmingRoleChange(false);
 				}}
 			/>
 		</div>

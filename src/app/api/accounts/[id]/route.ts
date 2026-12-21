@@ -81,19 +81,31 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	if (!canForwardEmail && parsed.data.forwardingEmail && parsed.data.forwardingEmail !== account.forwardingEmail) {
 		return NextResponse.json({ error: "A Pro or Team license is required for email forwarding" }, { status: 403 });
 	}
-	// A forwarding address receives a copy of the account's mail: changing it needs fresh proof from the
-	// administrator, bound to this account, like a password reset (one proof covers one change).
+	// Sensitive security mutations (forwarding address, recovery email, admin role/privileges, and password
+	// resets) each require fresh single-use proof from the administrator, bound to this account.
 	const forwardingChanged = parsed.data.forwardingEmail !== undefined && parsed.data.forwardingEmail !== account.forwardingEmail;
-	if (forwardingChanged && parsed.data.password) {
-		return NextResponse.json({ error: "Change the password and the forwarding address separately" }, { status: 400 });
+	const resetEmailChanged = parsed.data.resetEmail !== undefined && parsed.data.resetEmail !== (account.resetEmail ?? null);
+	// The primary admin always stays an enabled admin; only a transfer can move the role.
+	const role = account.isPrimaryAdmin ? "admin" : actorIsPrimary ? parsed.data.role : account.role;
+	const nextCanManageDomains = actorIsPrimary && parsed.data.canManageDomains !== undefined ? parsed.data.canManageDomains : account.canManageDomains;
+	const nextCanManageUsers = actorIsPrimary && parsed.data.canManageUsers !== undefined ? parsed.data.canManageUsers : account.canManageUsers;
+	const privilegeChanged = role !== account.role || nextCanManageDomains !== account.canManageDomains || nextCanManageUsers !== account.canManageUsers;
+	const sensitiveChangeCount = [forwardingChanged, resetEmailChanged, privilegeChanged, !!parsed.data.password].filter(Boolean).length;
+	if (sensitiveChangeCount > 1) {
+		return NextResponse.json({ error: "Change the password, forwarding address, recovery email, and admin permissions separately" }, { status: 400 });
 	}
-	if (forwardingChanged) {
+	if (forwardingChanged || resetEmailChanged || privilegeChanged) {
+		const action = forwardingChanged
+			? "admin.forwarding_email"
+			: resetEmailChanged
+				? "admin.recovery_email"
+				: "admin.role_change";
 		const sessionToken = getSessionTokenFromRequestHeaders(request);
 		if (!parsed.data.stepUpToken || !sessionToken || !(await consumeStepUpGrant(access.env, {
 			token: parsed.data.stepUpToken,
 			userId: actor.id,
 			sessionToken,
-			action: "admin.forwarding_email",
+			action,
 			targetUserId: id,
 		}))) {
 			return authError("verification_failed", 401);
@@ -141,9 +153,8 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 			metadata: { ipAddress: request.headers.get("cf-connecting-ip") ?? "unknown" },
 		});
 	}
-	// The primary admin always stays an enabled admin; only a transfer can move the role.
-	const role = account.isPrimaryAdmin ? "admin" : actorIsPrimary ? parsed.data.role : account.role;
 	const disabled = account.isPrimaryAdmin ? false : parsed.data.disabled;
+	const newlyDisabled = !account.disabled && disabled;
 	await db.update(users).set({
 		role,
 		disabled,
@@ -156,7 +167,12 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 		...(parsed.data.resetEmail !== undefined ? { resetEmail: parsed.data.resetEmail } : {}),
 		...(parsed.data.forwardingEmail !== undefined ? { forwardingEmail: parsed.data.forwardingEmail } : {}),
 	}).where(eq(users.id, id));
-	// Proofs issued before the address moved no longer apply to this account.
-	if (forwardingChanged) await bumpSecurityVersion(db, id);
+	// Disabling revokes every active session, API/device/app key, and trusted-device cookie so
+	// re-enabling the account later never resurrects old credentials.
+	if (newlyDisabled) await deleteUserSessions(access.env, id);
+	// Proofs and trusted-device cookies issued before a security change no longer apply.
+	if (forwardingChanged || resetEmailChanged || privilegeChanged || newlyDisabled) {
+		await bumpSecurityVersion(db, id);
+	}
 	return NextResponse.json({ ok: true });
 }
