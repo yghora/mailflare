@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
 import { LoginMorphHost } from "@/components/auth/login-morph-host";
+import { SentryClientProvider } from "@/components/sentry-client";
 import { useEffect, useState } from "react";
 import { clearMailboxClientState } from "@/components/mailbox-provider-utils";
 import { BrandingProvider } from "@/components/branding-provider";
@@ -19,7 +20,7 @@ import type { AuthSessionChangedDetail } from "@/lib/auth/client-types";
 import type { NewMessageEvent } from "@/hooks/message-realtime-types";
 import { MASCOT_TEST_NOTIFICATION_EVENT } from "@/lib/mascot-notifier";
 
-export function Providers({ children, initialBranding }: { children: React.ReactNode; initialBranding?: Branding }) {
+export function Providers({ children, initialBranding, sentryDsn }: { children: React.ReactNode; initialBranding?: Branding; sentryDsn?: string }) {
 	const realtime = useMessagePolling();
 	const [testNotification, setTestNotification] = useState<NewMessageEvent | null>(null);
 
@@ -80,22 +81,24 @@ export function Providers({ children, initialBranding }: { children: React.React
 	};
 
 	return (
-		<QueryClientProvider client={client}>
-			<BrandingProvider initialBranding={initialBranding}>
-				<PwaServiceWorker />
-				{children}
-				<ThemeSync />
-				<LoginMorphHost />
-				<ConfirmDialogHost />
-				<div role="status" aria-live="polite">
-					{activeNotification && (
-						<NewMessagePopup
-							notification={activeNotification}
-							onDismiss={dismissActiveNotification}
-						/>
-					)}
-				</div>
-			</BrandingProvider>
-		</QueryClientProvider>
+		<SentryClientProvider dsn={sentryDsn}>
+			<QueryClientProvider client={client}>
+				<BrandingProvider initialBranding={initialBranding}>
+					<PwaServiceWorker />
+					{children}
+					<ThemeSync />
+					<LoginMorphHost />
+					<ConfirmDialogHost />
+					<div role="status" aria-live="polite">
+						{activeNotification && (
+							<NewMessagePopup
+								notification={activeNotification}
+								onDismiss={dismissActiveNotification}
+							/>
+						)}
+					</div>
+				</BrandingProvider>
+			</QueryClientProvider>
+		</SentryClientProvider>
 	);
 }

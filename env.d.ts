@@ -132,6 +132,8 @@ interface CloudflareEnv {
 	AI_MONTHLY_BUDGET_USD_USER?: string;
 	/** Max daily AI spend in USD across the entire installation (default: 5.00). */
 	AI_DAILY_BUDGET_USD_GLOBAL?: string;
+	/** Public Sentry DSN for client-only browser error monitoring (no Worker instrumentation). */
+	NEXT_PUBLIC_SENTRY_DSN?: string;
 	/** Explicit opt-in required alongside non-production NODE_ENV to run POST /api/seed. */
 	ENABLE_DEV_SEED?: string;
 }

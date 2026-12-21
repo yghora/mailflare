@@ -7,7 +7,7 @@ const policy = (uploadSources: string[]) => [
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob: https:",
 	"font-src 'self' data:",
-	["connect-src 'self' ws: wss: https://challenges.cloudflare.com", ...uploadSources].join(" "),
+	["connect-src 'self' ws: wss: https://challenges.cloudflare.com https://*.ingest.us.sentry.io https://*.ingest.sentry.io", ...uploadSources].join(" "),
 	// 'self' lets the Drive preview show PDFs and text files in an iframe.
 	"frame-src 'self' https://challenges.cloudflare.com",
 	"object-src 'none'",

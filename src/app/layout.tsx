@@ -7,6 +7,7 @@ import { getRequestLocale, loadServerMessages } from "@/lib/i18n/server";
 import { sidebarBootstrapScript } from "@/components/sidebar-state-utils";
 import { themeBootstrapScript } from "@/components/theme-utils";
 import { getHomeBranding } from "./home-server-utils";
+import { getEnv } from "@/lib/cloudflare";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -61,6 +62,14 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 	const locale = await getRequestLocale();
 	const messages = locale === "en" ? undefined : await loadServerMessages(locale);
 	const branding = await getHomeBranding();
+	let runtimeSentryDsn = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim() || "";
+	if (!runtimeSentryDsn) {
+		try {
+			runtimeSentryDsn = getEnv().NEXT_PUBLIC_SENTRY_DSN?.trim() || "";
+		} catch {
+			// Outside Cloudflare Workers context during static analysis/tests.
+		}
+	}
 	return (
 		<html lang={locale} dir={getDirection(locale)} data-remote-image-proxy="enabled" suppressHydrationWarning>
 			<head>
@@ -69,7 +78,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 				<link rel="icon" href="/api/branding/icon"></link>
 			</head>
 			<body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-				<LanguageProvider initialLocale={locale} initialMessages={messages}><Providers initialBranding={branding}>{children}</Providers></LanguageProvider>
+				<LanguageProvider initialLocale={locale} initialMessages={messages}><Providers initialBranding={branding} sentryDsn={runtimeSentryDsn}>{children}</Providers></LanguageProvider>
 			</body>
 		</html>
 	);
