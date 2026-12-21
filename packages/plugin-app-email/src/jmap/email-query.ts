@@ -2,6 +2,7 @@ import { aliasedTable, and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, 
 import type { SQL } from "drizzle-orm";
 import { mailboxPromotionSettings, messageAttachments, messages } from "@mailflare/plugin-sdk/host/db/schema";
 import { concatText, containsLike, escapeLike, insensitiveLike as like, matchEverything, matchNothing } from "@mailflare/plugin-sdk/host/db/sql";
+import { buildFtsTextCondition } from "@mailflare/plugin-sdk/host/lib/search/conditions";
 import { KEYWORD_DRAFT, KEYWORD_FLAGGED, KEYWORD_PROMOTION, KEYWORD_SEEN } from "./constants";
 import { invalidArguments, unsupportedFilter } from "./errors";
 import { normalizeMessageId } from "@mailflare/plugin-sdk/host/lib/email/threading";
@@ -106,19 +107,27 @@ function conditionToSql(condition: FilterCondition, accessible: Set<string>, vie
 	if (condition.cc) parts.push(containsLike(messages.ccAddr, condition.cc));
 	if (condition.bcc) parts.push(containsLike(messages.bccAddr, condition.bcc));
 	if (condition.subject) parts.push(containsLike(messages.subject, condition.subject));
-	if (condition.body) parts.push(or(containsLike(messages.textBody, condition.body), containsLike(messages.htmlBody, condition.body))!);
+	if (condition.body) {
+		const ftsBody = buildFtsTextCondition(condition.body, "body");
+		parts.push(ftsBody ?? or(containsLike(messages.textBody, condition.body), containsLike(messages.htmlBody, condition.body))!);
+	}
 	if (condition.text) {
-		const pattern = `%${escapeLike(condition.text)}%`;
-		parts.push(
-			or(
-				like(messages.subject, pattern),
-				like(messages.fromAddr, pattern),
-				like(messages.toAddr, pattern),
-				like(messages.ccAddr, pattern),
-				like(messages.textBody, pattern),
-				like(messages.snippet, pattern),
-			)!,
-		);
+		const ftsText = buildFtsTextCondition(condition.text, "all");
+		if (ftsText) {
+			parts.push(ftsText);
+		} else {
+			const pattern = `%${escapeLike(condition.text)}%`;
+			parts.push(
+				or(
+					like(messages.subject, pattern),
+					like(messages.fromAddr, pattern),
+					like(messages.toAddr, pattern),
+					like(messages.ccAddr, pattern),
+					like(messages.textBody, pattern),
+					like(messages.snippet, pattern),
+				)!,
+			);
+		}
 	}
 	if (condition.header) parts.push(headerCondition(condition.header));
 	if (condition.hasAttachment !== undefined) {
@@ -132,12 +141,28 @@ function conditionToSql(condition: FilterCondition, accessible: Set<string>, vie
 	return parts;
 }
 
+const MAX_FILTER_DEPTH = 8;
+const MAX_FILTER_NODES = 64;
+
 /** FilterOperator trees become nested AND/OR/NOT; a bare condition is an AND of its fields. */
-export function filterToSql(filter: Filter | null | undefined, accessible: Set<string>, viewerId: string): SQL | undefined {
+export function filterToSql(
+	filter: Filter | null | undefined,
+	accessible: Set<string>,
+	viewerId: string,
+	depth = 0,
+	state: { nodes: number } = { nodes: 0 },
+): SQL | undefined {
 	if (!filter) return undefined;
+	if (depth > MAX_FILTER_DEPTH) {
+		throw invalidArguments(`Filter nesting exceeds maximum depth of ${MAX_FILTER_DEPTH}`);
+	}
+	state.nodes += 1;
+	if (state.nodes > MAX_FILTER_NODES) {
+		throw invalidArguments(`Filter exceeds maximum of ${MAX_FILTER_NODES} conditions`);
+	}
 	if ("operator" in filter) {
 		// An empty condition (`{}`) matches every email, so it stays a child instead of being dropped (RFC 8621 4.4.1).
-		const children = (filter.conditions ?? []).map((child) => filterToSql(child, accessible, viewerId) ?? matchEverything);
+		const children = (filter.conditions ?? []).map((child) => filterToSql(child, accessible, viewerId, depth + 1, state) ?? matchEverything);
 		if (children.length === 0) return undefined;
 		if (filter.operator === "AND") return and(...children);
 		if (filter.operator === "OR") return or(...children);

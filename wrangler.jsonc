@@ -11,7 +11,11 @@
 		"OUTBOUND_MAX_EMAILS_PER_HOUR": "30",
 		"OUTBOUND_MAX_RECIPIENTS_PER_DAY": "150",
 		"OUTBOUND_MAX_SCHEDULE_DAYS": "90",
-		"OUTBOUND_MAX_SCHEDULED_JOBS": "50"
+		"OUTBOUND_MAX_SCHEDULED_JOBS": "50",
+		"AGENT_ENABLED": "false",
+		"AI_DAILY_BUDGET_USD_USER": "0.50",
+		"AI_MONTHLY_BUDGET_USD_USER": "5.00",
+		"AI_DAILY_BUDGET_USD_GLOBAL": "5.00"
 	},
 	"compatibility_flags": [
 		"nodejs_compat",
@@ -76,7 +80,12 @@
 		{
 			"name": "AGENT_RATE_LIMIT",
 			"namespace_id": "1002",
-			"simple": { "limit": 120, "period": 60 },
+			"simple": { "limit": 15, "period": 60 },
+		},
+		{
+			"name": "JMAP_RATE_LIMIT",
+			"namespace_id": "1006",
+			"simple": { "limit": 300, "period": 60 },
 		},
 	],
 	"observability": {

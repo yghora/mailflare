@@ -3,6 +3,7 @@ import type { ImapImportInput } from "./imap-types";
 import {
 	encodeImapMailboxName,
 	getLiteralLength,
+	MAX_IMAP_BATCH_BYTES,
 	planImapFetchGroups,
 	isTaggedCompletion,
 	parseFetchFlags,
@@ -34,9 +35,9 @@ async function getCloudflareSocketConnect(): Promise<CloudflareSocketConnect> {
 
 // The server is chosen by the user, so what it can make us hold and for how long is bounded.
 const MAX_IMAP_LINE_BYTES = 8 * 1024 * 1024;
-const MAX_IMAP_LITERAL_BYTES = 64 * 1024 * 1024;
+const MAX_IMAP_LITERAL_BYTES = 32 * 1024 * 1024;
 const MAX_IMAP_RESPONSE_CHARS = 16 * 1024 * 1024;
-const IMAP_CONNECTION_TIMEOUT_MS = 5 * 60 * 1000;
+const IMAP_CONNECTION_TIMEOUT_MS = 60 * 1000;
 
 class ImapConnection {
 	private reader: ReadableStreamDefaultReader<Uint8Array>;
@@ -114,6 +115,7 @@ class ImapConnection {
 		const raws = new Map<string, ArrayBuffer>();
 		const flagsByUid = new Map<string, string[]>();
 		const pending = new Set(tags);
+		let totalFetchedBytes = 0;
 		let current: { uid?: string; raw?: ArrayBuffer; flags?: string[] } | null = null;
 		const settle = () => {
 			if (!current?.uid) return;
@@ -133,7 +135,15 @@ class ImapConnection {
 			current.uid = line.match(/\bUID (\d+)/i)?.[1] ?? current.uid;
 			current.flags = parseFetchFlags(line) ?? current.flags;
 			const literalLength = getLiteralLength(line);
-			if (literalLength !== null) current.raw = await this.readBytes(literalLength);
+			if (literalLength !== null) {
+				// Enforce actual cumulative memory budget regardless of server-claimed RFC822.SIZE
+				// (always allowing at least one message up to MAX_IMAP_LITERAL_BYTES).
+				if (totalFetchedBytes > 0 && totalFetchedBytes + literalLength > MAX_IMAP_BATCH_BYTES) {
+					throw new Error("IMAP batch exceeded memory budget");
+				}
+				current.raw = await this.readBytes(literalLength);
+				totalFetchedBytes += current.raw.byteLength;
+			}
 			settle();
 		}
 		return uids.flatMap((uid) => {

@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { messageAttachments, messages } from "@mailflare/plugin-sdk/host/db/schema";
 import { isOthersDraft } from "@mailflare/plugin-sdk/host/lib/email/draft-access";
 import { newId } from "@mailflare/plugin-sdk/host/lib/ids";
+import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import { LIMITS } from "./constants";
 import { decodeBlobId, uploadBlobId } from "./ids";
 import { listAccessibleMailboxIdSet } from "./access";
@@ -20,6 +21,10 @@ function uploadKey(ctx: JmapContext, uploadId: string): string {
 /** Client uploads live in R2 under the user until a draft claims them. */
 export async function storeUpload(ctx: JmapContext, body: ArrayBuffer, type: string, name: string | null) {
 	if (body.byteLength > LIMITS.maxSizeUpload) return null;
+	if (ctx.db) {
+		const quotaCheck = await checkUserStorageForAdditionalBytes(ctx.db, ctx.auth.userId, body.byteLength);
+		if (!quotaCheck.allowed) return "overQuota" as const;
+	}
 	const id = newId("upl");
 	await ctx.env.BUCKET.put(uploadKey(ctx, id), body, {
 		httpMetadata: { contentType: type },

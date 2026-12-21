@@ -76,3 +76,28 @@ export function buildSearchConditions(raw: string, timeZone = "UTC"): SQL[] {
 
 	return conditions.length ? [and(...conditions)!] : [];
 }
+
+const MAX_FTS_TOKENS = 8;
+
+/**
+ * Builds an FTS5 `MATCH` predicate on `messages_fts` for plain text or body search on SQLite/D1.
+ * Returns `null` on non-SQLite dialects or when the term has no FTS-indexable tokens so callers
+ * can fall back to `LIKE`.
+ */
+export function buildFtsTextCondition(term: string, scope: "all" | "body" = "all"): SQL | null {
+	if (schemaDialect() !== "sqlite") return null;
+	const tokens = tokenizeSearchText(term)
+		.filter((token) => !token.negate)
+		.slice(0, MAX_FTS_TOKENS)
+		.map((token) => {
+			const cleaned = token.term.replace(/[^\p{L}\p{N}\s]+/gu, " ").replace(/\s+/g, " ").trim();
+			if (!cleaned) return "";
+			const quoted = `"${cleaned.replace(/"/g, '""')}"`;
+			return token.phrase || cleaned.includes(" ") ? quoted : `${quoted}*`;
+		})
+		.filter(Boolean);
+	if (tokens.length === 0) return null;
+	const expr = tokens.join(" AND ");
+	const match = scope === "body" ? `{text_body html_body} : (${expr})` : expr;
+	return sql`${messages}.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ${match})`;
+}

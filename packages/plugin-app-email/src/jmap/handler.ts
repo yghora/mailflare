@@ -1,6 +1,8 @@
 import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { authenticateApiRequest, hasScope } from "@mailflare/plugin-sdk/host/lib/api/key-auth";
 import { allowAppPasswordGuess, basicPassword } from "@mailflare/plugin-sdk/host/lib/auth/app-passwords";
+import { RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
+import { readJsonBody, readRawBody } from "@mailflare/plugin-sdk/host/lib/http/request";
 import { LIMITS } from "./constants";
 import { corsHeaders, JmapError, problemResponse } from "./errors";
 import { readBlob, storeUpload } from "./blobs";
@@ -11,6 +13,19 @@ import { getEmailState, getMailboxState } from "./state";
 import type { JmapContext } from "./types";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...corsHeaders() };
+const MAX_EVENTSOURCE_STREAMS_PER_USER = 4;
+const MAX_EVENTSOURCE_LIFETIME_MS = 5 * 60 * 1000;
+const activeEventSourceStreams = new Map<string, number>();
+
+async function allowJmapRequest(env: CloudflareEnv, userId: string): Promise<boolean> {
+	const limiter = env.JMAP_RATE_LIMIT ?? env.DAV_RATE_LIMIT;
+	if (!limiter) return true;
+	try {
+		return (await limiter.limit({ key: `jmap:${userId}` })).success;
+	} catch {
+		return true;
+	}
+}
 
 /**
  * Entry point for every /jmap/* path and /.well-known/jmap. Returns null for
@@ -51,6 +66,9 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 	if (!hasScope(auth.scopes, "jmap")) {
 		return new Response(JSON.stringify({ error: "This API key does not have the jmap scope" }), { status: 403, headers: JSON_HEADERS });
 	}
+	if (!(await allowJmapRequest(env, auth.userId))) {
+		return new Response(JSON.stringify({ error: "Too many JMAP requests" }), { status: 429, headers: { ...JSON_HEADERS, "Retry-After": "60" } });
+	}
 	const ctx: JmapContext = { env, db: getDb(env), auth, accountId: auth.userId, origin: jmapOrigin(env, request), createdIds: {} };
 
 	if (path === "/jmap/session" && request.method === "GET") {
@@ -58,12 +76,13 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 	}
 
 	if (path === "/jmap/api" && request.method === "POST") {
-		const length = Number(request.headers.get("content-length") ?? 0);
-		if (length > LIMITS.maxSizeRequest) return problemResponse("limit", 400, "Request too large", { limit: "maxSizeRequest" });
 		let body: unknown;
 		try {
-			body = await request.json();
-		} catch {
+			body = await readJsonBody(request, LIMITS.maxSizeRequest);
+		} catch (error) {
+			if (error instanceof RequestBodyTooLargeError) {
+				return problemResponse("limit", 413, "Request too large", { limit: "maxSizeRequest" });
+			}
 			return problemResponse("notJSON", 400, "Body is not valid JSON");
 		}
 		try {
@@ -107,7 +126,17 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 		const type = request.headers.get("content-type") || "application/octet-stream";
 		const disposition = request.headers.get("content-disposition") ?? "";
 		const name = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] ?? null;
-		const stored = await storeUpload(ctx, await request.arrayBuffer(), type, name ? (tryDecodeURIComponent(name) ?? name) : null);
+		let buffer: ArrayBuffer;
+		try {
+			buffer = await readRawBody(request, LIMITS.maxSizeUpload);
+		} catch (error) {
+			if (error instanceof RequestBodyTooLargeError) {
+				return problemResponse("limit", 413, "Upload too large", { limit: "maxSizeUpload" });
+			}
+			return problemResponse("invalidArguments", 400, "Could not read upload body");
+		}
+		const stored = await storeUpload(ctx, buffer, type, name ? (tryDecodeURIComponent(name) ?? name) : null);
+		if (stored === "overQuota") return problemResponse("overQuota", 413, "Storage quota exceeded");
 		if (!stored) return problemResponse("limit", 413, "Upload too large", { limit: "maxSizeUpload" });
 		return new Response(JSON.stringify(stored), { status: 201, headers: JSON_HEADERS });
 	}
@@ -122,19 +151,44 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 /**
  * Server-sent events. Mailflare has no per-account change log, so the stream
  * sends the current states on connect and again whenever they move, polling
- * every `ping` seconds (default 30, minimum 10) until the client leaves.
+ * every `ping` seconds (default 30, minimum 10) up to a bounded stream lifetime
+ * so standard EventSource clients reconnect cleanly without creating zombie loops.
  */
 function eventSource(ctx: JmapContext, url: URL): Response {
+	const currentCount = activeEventSourceStreams.get(ctx.accountId) ?? 0;
+	if (currentCount >= MAX_EVENTSOURCE_STREAMS_PER_USER) {
+		return new Response(JSON.stringify({ error: "Too many active JMAP event streams" }), { status: 429, headers: { ...JSON_HEADERS, "Retry-After": "30" } });
+	}
+	activeEventSourceStreams.set(ctx.accountId, currentCount + 1);
+
 	const ping = parsePingSeconds(url.searchParams.get("ping"));
 	const closeAfter = url.searchParams.get("closeafter") === "state";
 	const encoder = new TextEncoder();
+	const expiresAt = Date.now() + MAX_EVENTSOURCE_LIFETIME_MS;
 	let last = "";
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let stopped = false;
+	let released = false;
+
+	const releaseSlot = () => {
+		if (released) return;
+		released = true;
+		const remaining = (activeEventSourceStreams.get(ctx.accountId) ?? 1) - 1;
+		if (remaining <= 0) activeEventSourceStreams.delete(ctx.accountId);
+		else activeEventSourceStreams.set(ctx.accountId, remaining);
+	};
 
 	const stream = new ReadableStream<Uint8Array>({
 		async start(controller) {
+			const finish = () => {
+				if (stopped) return;
+				stopped = true;
+				if (timer) clearTimeout(timer);
+				releaseSlot();
+				try { controller.close(); } catch { /* stream already closed */ }
+			};
 			const emit = async () => {
+				if (stopped) return;
 				const email = await getEmailState(ctx);
 				const mailbox = await getMailboxState(ctx, email);
 				if (stopped) return;
@@ -146,17 +200,22 @@ function eventSource(ctx: JmapContext, url: URL): Response {
 					const changed = { [ctx.accountId]: { Mailbox: mailbox, Email: email, Thread: email } };
 					controller.enqueue(encoder.encode(`event: state\ndata: ${JSON.stringify({ "@type": "StateChange", changed })}\n\n`));
 					if (closeAfter) {
-						stopped = true;
-						controller.close();
+						finish();
+						return;
 					}
 				}
-				if (!stopped) timer = setTimeout(() => void emit().catch(() => { stopped = true; }), ping * 1000);
+				if (Date.now() >= expiresAt) {
+					finish();
+					return;
+				}
+				if (!stopped) timer = setTimeout(() => void emit().catch(() => finish()), ping * 1000);
 			};
-			await emit();
+			await emit().catch(() => finish());
 		},
 		cancel() {
 			stopped = true;
 			if (timer) clearTimeout(timer);
+			releaseSlot();
 		},
 	});
 	return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", ...corsHeaders() } });

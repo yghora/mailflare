@@ -4,6 +4,8 @@ import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { domains, mailboxes, users } from "@mailflare/plugin-sdk/host/db/schema";
 import { requireUser } from "@mailflare/plugin-sdk/host/lib/auth/cookies";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
+import { RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
+import { readFormDataBody } from "@mailflare/plugin-sdk/host/lib/http/request";
 import { getAvatarImageResponse, getOptimizedAvatarFiles, storeAvatarImages } from "@mailflare/plugin-sdk/host/lib/avatar-images";
 import { getMailboxSettingsAccess } from "../../../../system/lib/mailboxes/settings-access";
 import { avatarKeyFor } from "@mailflare/plugin-sdk/host/app/api/profile/avatar/utils";
@@ -55,9 +57,10 @@ async function postHandler(request: Request, { params }: MailboxAvatarRouteParam
 
 	let form: FormData;
 	try {
-		form = await request.formData();
-	} catch {
-		return NextResponse.json({ error: "Expected multipart form data" }, { status: 400 });
+		form = await readFormDataBody(request, 8 * 1024 * 1024);
+	} catch (error) {
+		const status = error instanceof RequestBodyTooLargeError ? 413 : 400;
+		return NextResponse.json({ error: status === 413 ? "Avatar upload is too large" : "Expected multipart form data" }, { status });
 	}
 	const images = getOptimizedAvatarFiles(form);
 	if (!images) return NextResponse.json({ error: "A resized WebP image and preview are required" }, { status: 400 });

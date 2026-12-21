@@ -9,6 +9,7 @@ import { formatEmailAddress, joinEmailAddressList } from "@mailflare/plugin-sdk/
 import { resolveThreadId } from "@mailflare/plugin-sdk/host/lib/email/threading";
 import { MAX_ATTACHMENT_COUNT, storeMessageAttachments } from "@mailflare/plugin-sdk/host/lib/email/attachments";
 import { getOutboundAttachmentMaxMb } from "@mailflare/plugin-sdk/host/lib/email/attachment-policy";
+import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import { deleteMessageWithObjects } from "@mailflare/plugin-sdk/host/lib/email/message-cleanup";
 import { LIMITS, KEYWORD_FLAGGED, KEYWORD_SEEN } from "./constants";
 import { JmapError, invalidArguments } from "./errors";
@@ -417,6 +418,13 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 		});
 	}
 	if (missingBlobs.length) return { error: { type: "blobNotFound", notFound: missingBlobs } };
+	if (uploads.length) {
+		const uploadBytes = uploads.reduce((sum, item) => sum + (item.content?.byteLength ?? 0), 0);
+		const quotaCheck = await checkUserStorageForAdditionalBytes(ctx.db, ctx.auth.userId, uploadBytes);
+		if (!quotaCheck.allowed) {
+			return { error: { type: "overQuota", description: "Storage quota exceeded" } };
+		}
+	}
 	const id = await insertDraft(ctx, row);
 
 	if (uploads.length) {
@@ -431,6 +439,12 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 }
 
 export const emailSet: JmapMethodHandler = async (ctx, args) => {
+	const createEntries = Object.entries((args.create ?? {}) as Record<string, Record<string, unknown>>);
+	const updates = Object.entries((args.update ?? {}) as Record<string, Record<string, unknown>>);
+	const destroyIds = (args.destroy ?? []) as string[];
+	if (createEntries.length + updates.length + destroyIds.length > LIMITS.maxObjectsInSet) {
+		throw new JmapError("requestTooLarge", `At most ${LIMITS.maxObjectsInSet} objects per Email/set call`);
+	}
 	const oldState = await getEmailState(ctx);
 	if (args.ifInState && args.ifInState !== oldState) return { type: "stateMismatch" };
 	const accessible = await listAccessibleMailboxIdSet(ctx);
@@ -445,7 +459,7 @@ export const emailSet: JmapMethodHandler = async (ctx, args) => {
 	const destroyed: string[] = [];
 	const notDestroyed: Record<string, unknown> = {};
 
-	for (const [creationId, value] of Object.entries((args.create ?? {}) as Record<string, Record<string, unknown>>)) {
+	for (const [creationId, value] of createEntries) {
 		const result = await createDraft(ctx, value, writable);
 		if ("error" in result) {
 			notCreated[creationId] = result.error;
@@ -456,7 +470,6 @@ export const emailSet: JmapMethodHandler = async (ctx, args) => {
 		created[creationId] = row ? buildEmailObject(row, [], { fetchBodies: false, maxBodyValueBytes: 0, promotionModes: await promotionModesOf(ctx, [row]) }) : { id: result.id };
 	}
 
-	const updates = Object.entries((args.update ?? {}) as Record<string, Record<string, unknown>>);
 	const rows = await loadMessages(ctx, updates.map(([id]) => id));
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	for (const [id, patch] of updates) {
@@ -502,7 +515,6 @@ export const emailSet: JmapMethodHandler = async (ctx, args) => {
 
 	// JMAP destroy is permanent; Mailflare keeps a trash, so destroy moves there
 	// and a second destroy from Trash deletes the row.
-	const destroyIds = (args.destroy ?? []) as string[];
 	const destroyRows = await loadMessages(ctx, destroyIds);
 	const destroyById = new Map(destroyRows.map((row) => [row.id, row]));
 	for (const id of destroyIds) {
@@ -557,6 +569,12 @@ async function importEmail(ctx: JmapContext, value: Record<string, unknown>, wri
 		sender = await getAuthorizedSenderAddress(ctx.env, { userId: ctx.auth.userId, from: parsed.fromAddr, mailboxId: target.mailboxId });
 	} catch (error) {
 		return { error: { type: "forbidden", description: error instanceof Error ? error.message : "Cannot send from that address" } };
+	}
+
+	const attachmentBytes = parsed.attachments.reduce((sum, item) => sum + (item.content?.byteLength ?? 0), 0);
+	const quotaCheck = await checkUserStorageForAdditionalBytes(ctx.db, ctx.auth.userId, upload.content.byteLength + attachmentBytes);
+	if (!quotaCheck.allowed) {
+		return { error: { type: "overQuota", description: "Storage quota exceeded" } };
 	}
 
 	const flags = importFlags(value.keywords);
@@ -644,6 +662,9 @@ export const emailUnsupported = (method: string): JmapMethodHandler => async () 
 export const threadGet: JmapMethodHandler = async (ctx, args) => {
 	const ids = args.ids as string[] | null | undefined;
 	if (!ids) throw new JmapError("requestTooLarge", "Thread/get needs an explicit list of ids");
+	if (ids.length > LIMITS.maxObjectsInGet) {
+		throw new JmapError("requestTooLarge", `At most ${LIMITS.maxObjectsInGet} ids per Thread/get call`);
+	}
 	const { ids: accessible, condition } = await scope(ctx);
 	const threadKey = sql<string>`coalesce(${messages.threadId}, ${messages.id})`;
 	// Same D1 bound-parameter budget as loadMessages; dedupe so a repeated
@@ -675,6 +696,9 @@ export const threadChanges: JmapMethodHandler = async (ctx, args) => threadChang
 /** SearchSnippet/get: the subject and a body excerpt around the first match, with <mark> tags. */
 export const searchSnippetGet: JmapMethodHandler = async (ctx, args) => {
 	const ids = (args.emailIds as string[]) ?? [];
+	if (ids.length > LIMITS.maxObjectsInGet) {
+		throw new JmapError("requestTooLarge", `At most ${LIMITS.maxObjectsInGet} ids per SearchSnippet/get call`);
+	}
 	const filter = (args.filter ?? {}) as { text?: string; subject?: string; body?: string };
 	const term = (filter.text ?? filter.body ?? filter.subject ?? "").trim();
 	const rows = await loadMessages(ctx, ids);

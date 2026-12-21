@@ -8,6 +8,7 @@ import { decodeIdentityId, identityId } from "./ids";
 import { listJmapMailboxes, listSendableAddresses } from "./access";
 import { getEmailState } from "./state";
 import { JmapError } from "./errors";
+import { LIMITS } from "./constants";
 import type { JmapContext, JmapMethodHandler } from "./types";
 
 /** One Identity per address the account may send from. */
@@ -60,12 +61,18 @@ export const identitySet: JmapMethodHandler = async (ctx, args) => ({
  * by reporting the draft as destroyed.
  */
 export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
+	const createEntries = Object.entries((args.create ?? {}) as Record<string, Record<string, unknown>>);
+	const updateCount = Object.keys((args.update ?? {}) as object).length;
+	const destroyCount = ((args.destroy ?? []) as string[]).length;
+	if (createEntries.length + updateCount + destroyCount > LIMITS.maxObjectsInSet) {
+		throw new JmapError("requestTooLarge", `At most ${LIMITS.maxObjectsInSet} objects per EmailSubmission/set call`);
+	}
 	const oldState = await getEmailState(ctx);
 	const created: Record<string, unknown> = {};
 	const notCreated: Record<string, unknown> = {};
 	const destroyedEmails: string[] = [];
 
-	for (const [creationId, value] of Object.entries((args.create ?? {}) as Record<string, Record<string, unknown>>)) {
+	for (const [creationId, value] of createEntries) {
 		const emailId = ctx.createdIds[String(value.emailId).replace(/^#/, "")] ?? String(value.emailId ?? "");
 		const identity = typeof value.identityId === "string" ? decodeIdentityId(value.identityId) : null;
 		const accessible = await listJmapMailboxes(ctx);

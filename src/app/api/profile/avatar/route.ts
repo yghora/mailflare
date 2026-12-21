@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth/cookies";
 import { getEnv } from "@/lib/cloudflare";
+import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { readFormDataBody } from "@/lib/http/request";
 import { deleteAvatarImages, getAvatarImageResponse, getOptimizedAvatarFiles, storeAvatarImages } from "@/lib/avatar-images";
 import { syncPersonalIdentity } from "@/lib/profile/sync";
 import { avatarKeyFor } from "./utils";
@@ -22,9 +24,10 @@ export async function POST(request: Request) {
 
 	let form: FormData;
 	try {
-		form = await request.formData();
-	} catch {
-		return NextResponse.json({ error: "Expected multipart form data" }, { status: 400 });
+		form = await readFormDataBody(request, 8 * 1024 * 1024);
+	} catch (error) {
+		const status = error instanceof RequestBodyTooLargeError ? 413 : 400;
+		return NextResponse.json({ error: status === 413 ? "Avatar upload is too large" : "Expected multipart form data" }, { status });
 	}
 	const images = getOptimizedAvatarFiles(form);
 	if (!images) return NextResponse.json({ error: "A resized WebP image and preview are required" }, { status: 400 });

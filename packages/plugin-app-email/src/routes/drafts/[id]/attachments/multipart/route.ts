@@ -9,6 +9,9 @@ import { DRIVE_MAX_PARTS } from "@mailflare/plugin-sdk/host/lib/drive/utils";
 import { MAX_ATTACHMENT_COUNT, listMessageAttachments, sanitizeFilename } from "@mailflare/plugin-sdk/host/lib/email/attachments";
 import { ATTACHMENT_PART_BYTES, outgoingSizeError } from "@mailflare/plugin-sdk/host/lib/email/attachment-limits";
 import { getOutboundAttachmentMaxMb } from "@mailflare/plugin-sdk/host/lib/email/attachment-policy";
+import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
+import { readJsonBody } from "@mailflare/plugin-sdk/host/lib/http/request";
+import { RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
 import { newAttachmentUpload, saveAttachmentUpload } from "../../../../../system/lib/email/attachment-uploads";
 import { userOwnsDraft } from "../../../utils";
 import { appGate } from "@mailflare/plugin-sdk/host/lib/apps/gate";
@@ -24,7 +27,12 @@ async function postHandler(request: Request, { params }: DraftRouteParams) {
 	const [draft] = await db.select().from(messages).where(eq(messages.id, id)).limit(1);
 	if (!userOwnsDraft(draft, user.id)) return NextResponse.json({ error: "Draft not found" }, { status: 404 });
 
-	const body = await request.json().catch(() => null) as { filename?: unknown; size?: unknown; type?: unknown } | null;
+	let body: { filename?: unknown; size?: unknown; type?: unknown } | null = null;
+	try {
+		body = await readJsonBody<{ filename?: unknown; size?: unknown; type?: unknown }>(request, 16 * 1024);
+	} catch (error) {
+		return NextResponse.json({ error: "Invalid attachment request" }, { status: error instanceof RequestBodyTooLargeError ? 413 : 400 });
+	}
 	const filename = typeof body?.filename === "string" ? body.filename : "";
 	const size = typeof body?.size === "number" && Number.isInteger(body.size) && body.size > 0 ? body.size : null;
 	if (!filename || size === null) return NextResponse.json({ error: "Invalid attachment size" }, { status: 400 });
@@ -34,6 +42,10 @@ async function postHandler(request: Request, { params }: DraftRouteParams) {
 	const existing = await listMessageAttachments(env, id);
 	if (existing.length >= MAX_ATTACHMENT_COUNT || outgoingSizeError([...existing.map((attachment) => attachment.size), size], maxMb)) {
 		return NextResponse.json({ error: "Draft attachments exceed the allowed count or outgoing size limit" }, { status: 400 });
+	}
+	const quotaCheck = await checkUserStorageForAdditionalBytes(db, user.id, size);
+	if (!quotaCheck.allowed) {
+		return NextResponse.json({ error: "Storage quota exceeded. Free up space before adding more attachments." }, { status: 413 });
 	}
 
 	const partSize = ATTACHMENT_PART_BYTES;

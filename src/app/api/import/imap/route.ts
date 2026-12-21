@@ -10,6 +10,7 @@ import { assertSafeImapHost } from "@/lib/import/imap-host";
 import { isVercelRuntime } from "@/lib/runtime";
 import { createImapImportJob } from "@/lib/import/jobs";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
+import { checkUserStorageForAdditionalBytes } from "@/lib/storage/quota";
 import type { ImapImportRequest } from "./types";
 import { parseImapImportRequest } from "./utils";
 
@@ -32,6 +33,10 @@ export async function POST(request: Request) {
 	const access = await getMailboxAccessLevel(db, user, input.mailboxId);
 	if (!access?.canManage) {
 		return NextResponse.json({ error: "Mailbox not found" }, { status: 404 });
+	}
+	const quotaCheck = await checkUserStorageForAdditionalBytes(db, access.mailbox.userId, 1);
+	if (!quotaCheck.allowed) {
+		return NextResponse.json({ error: "Storage quota exceeded. Free up space before starting an IMAP import." }, { status: 413 });
 	}
 	const folderIds = Array.from(
 		new Set(input.destinations.flatMap((destination) => (destination.type === "folder" ? [destination.folderId] : []))),

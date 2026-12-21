@@ -8,6 +8,7 @@ import { UPLOAD_PREFIX } from "@mailflare/plugin-sdk/host/lib/email/jmap-shared"
 import { RESEND_EVENT_MARKER_PREFIX } from "../deliverability/provider-events";
 import { sweepStaleObjects } from "./stale-objects";
 import { REQUEST_UPLOAD_PREFIX } from "@mailflare/plugin-sdk/host/lib/uploads/constants";
+import type { AttachmentUploadManifest } from "./attachment-uploads";
 
 const PREFIX = "inbound/";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -41,6 +42,36 @@ const LOOKUP_BATCH = 50;
  * `processInboundMessage` cannot: messages whose job was lost (final failures are copied to `dead/` first) and
  * mail accepted for addresses that never resolved to a mailbox. Afterwards it removes stale relay/SNS/Resend dedupe objects and old JMAP uploads.
  */
+const ATTACHMENT_UPLOAD_PREFIX = "attachment-uploads/";
+
+/** Aborts abandoned draft multipart uploads and removes their stale manifests (>24h). */
+async function sweepStaleAttachmentUploads(bucket: R2Bucket, maxAgeMs: number, now: Date): Promise<number> {
+	let removed = 0;
+	let cursor: string | undefined;
+	for (let page = 0; page < MAX_PAGES; page += 1) {
+		const listing = await bucket.list({ prefix: ATTACHMENT_UPLOAD_PREFIX, cursor, limit: PAGE });
+		const stale = listing.objects.filter((object) => now.getTime() - object.uploaded.getTime() > maxAgeMs);
+		for (const obj of stale) {
+			try {
+				const body = await bucket.get(obj.key);
+				if (body) {
+					const manifest = await body.json<Partial<AttachmentUploadManifest>>().catch(() => null);
+					if (manifest?.r2Key && manifest?.uploadId) {
+						await bucket.resumeMultipartUpload(manifest.r2Key, manifest.uploadId).abort().catch(() => undefined);
+					}
+				}
+			} catch {
+				// Proceed to delete stale manifest even if multipart abort fails or already expired.
+			}
+			await bucket.delete(obj.key).catch(() => undefined);
+			removed += 1;
+		}
+		if (!listing.truncated || !listing.cursor) break;
+		cursor = listing.cursor;
+	}
+	return removed;
+}
+
 export async function sweepOrphanedRawMail(env: CloudflareEnv, now = new Date()): Promise<number> {
 	const db = getDb(env);
 	const minAgeMs = isNodeRuntime(env) || isVercelRuntime(env) ? DAY_MS : QUEUE_RECOVERY_AGE_MS;
@@ -67,5 +98,6 @@ export async function sweepOrphanedRawMail(env: CloudflareEnv, now = new Date())
 	for (const { prefix, maxAgeMs } of STALE_PREFIXES) {
 		await sweepStaleObjects(env.BUCKET, prefix, maxAgeMs, now).catch((error) => console.error(`Sweep of ${prefix} failed`, error));
 	}
+	await sweepStaleAttachmentUploads(env.BUCKET, 24 * HOUR_MS, now).catch((error) => console.error("Sweep of attachment-uploads/ failed", error));
 	return removed;
 }

@@ -29,6 +29,7 @@ import { SidebarFooter } from "./sidebar-footer";
 import { SidebarHeader } from "./sidebar-header";
 import { SidebarScaffold } from "./sidebar-scaffold";
 import { useSidebar } from "./sidebar-state";
+import { useAssistantAvailability } from "@/app/(dashboard)/use-assistant-availability";
 
 type AdminLinkPermission = "primary" | "domains" | "users";
 
@@ -103,9 +104,11 @@ export function AdminNav({ className, query }: { className?: string; query: stri
   const { t } = useLanguage();
   const { minimal, mobile } = useSidebar();
   const user = useCurrentUser();
+  const assistantEnabled = useAssistantAvailability();
   const searching = query.trim() !== "";
 
   function canSee(link: AdminNavLink): boolean {
+    if (link.href === "/agent" && assistantEnabled !== true) return false;
     if (!link.permission) return true;
     if (!user) return false;
     if (link.permission === "primary") return user.isPrimaryAdmin;

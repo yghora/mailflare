@@ -5,6 +5,7 @@ import { authorizeDrive } from "../../../../system/lib/drive/auth";
 import { getDriveItem, getDriveRole, toDriveItemDtos } from "@mailflare/plugin-sdk/host/lib/drive/access";
 import { canEditDrive, DRIVE_MAX_PARTS, DRIVE_PART_BYTES, driveObjectKey } from "@mailflare/plugin-sdk/host/lib/drive/utils";
 import { resolveUploadedRequest } from "@mailflare/plugin-sdk/host/lib/uploads/direct";
+import { getUserStorageUsageById } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import type { DriveItemParams } from "../../items/[id]/types";
 import { appGate } from "@mailflare/plugin-sdk/host/lib/apps/gate";
 
@@ -48,6 +49,21 @@ async function postHandler(request: Request, { params }: DriveItemParams) {
 	let object;
 	try { object = await ctx.upload.complete(parts); }
 	catch { return NextResponse.json({ error: "Could not complete the upload" }, { status: 400 }); }
+	const r2Key = ctx.item.r2Key ?? driveObjectKey(ctx.item.ownerId, ctx.item.id);
+	// Re-validate quota on completion against concurrent upload TOCTOU and declared-vs-actual size mismatch.
+	const usage = await getUserStorageUsageById(ctx.db, ctx.item.ownerId);
+	if (usage && !usage.unlimited) {
+		const sizeDelta = Math.max(0, object.size - ctx.item.size);
+		if (usage.usedBytes + sizeDelta > usage.quotaBytes) {
+			await ctx.env.BUCKET.delete(r2Key).catch(() => undefined);
+			await ctx.db.delete(driveUploadParts).where(eq(driveUploadParts.itemId, ctx.item.id));
+			await ctx.db.delete(driveItems).where(eq(driveItems.id, ctx.item.id));
+			return NextResponse.json(
+				{ error: "Storage quota exceeded. Free up space or upgrade the account quota." },
+				{ status: 413 },
+			);
+		}
+	}
 	const row = { ...ctx.item, size: object.size, uploadId: null, uploadPartSize: null, uploadFingerprint: null, updatedAt: new Date() };
 	await ctx.db.update(driveItems).set({ size: row.size, uploadId: null, uploadPartSize: null, uploadFingerprint: null, updatedAt: row.updatedAt }).where(eq(driveItems.id, ctx.item.id));
 	await ctx.db.delete(driveUploadParts).where(eq(driveUploadParts.itemId, ctx.item.id));

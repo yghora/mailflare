@@ -7,6 +7,7 @@ import { requireUser } from "@mailflare/plugin-sdk/host/lib/auth/cookies";
 import { MAX_ATTACHMENT_COUNT, listMessageAttachments } from "@mailflare/plugin-sdk/host/lib/email/attachments";
 import { outgoingSizeError } from "@mailflare/plugin-sdk/host/lib/email/attachment-limits";
 import { getOutboundAttachmentMaxMb } from "@mailflare/plugin-sdk/host/lib/email/attachment-policy";
+import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import { deleteAttachmentUpload, loadAttachmentUpload, saveAttachmentUpload, uploadedAttachment } from "../../../../../../system/lib/email/attachment-uploads";
 import { resolveUploadedRequest } from "@mailflare/plugin-sdk/host/lib/uploads/direct";
 import { userOwnsDraft } from "../../../../utils";
@@ -70,6 +71,12 @@ async function postHandler(request: Request, { params }: AttachmentUploadParams)
 	}
 
 	const size = object.size || manifest.size;
+	const quotaCheck = await checkUserStorageForAdditionalBytes(db, ctx.user.id, size);
+	if (!quotaCheck.allowed) {
+		await env.BUCKET.delete(manifest.r2Key).catch(() => undefined);
+		await deleteAttachmentUpload(env, manifest);
+		return NextResponse.json({ error: "Storage quota exceeded. Free up space before adding more attachments." }, { status: 413 });
+	}
 	try {
 		await db.insert(messageAttachments).values({
 			id: manifest.attachmentId,

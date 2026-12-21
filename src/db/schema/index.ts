@@ -1887,13 +1887,17 @@ export const mailboxAgentSettings = sqliteTable("mailbox_agent_settings", {
 export const aiUsage = sqliteTable("ai_usage", {
 	id: text("id").primaryKey(),
 	createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+	userId: text("user_id"),
 	provider: text("provider").notNull(),
 	model: text("model").notNull(),
 	source: text("source").notNull(),
 	inputTokens: integer("input_tokens"),
 	outputTokens: integer("output_tokens"),
 	costUsdMicros: integer("cost_usd_micros"),
-}, (t) => [index("ai_usage_created_idx").on(t.createdAt)]);
+}, (t) => [
+	index("ai_usage_created_idx").on(t.createdAt),
+	index("ai_usage_user_created_idx").on(t.userId, t.createdAt),
+]);
 
 export const agentConversations = sqliteTable("agent_conversations", {
 	id: text("id").primaryKey(),

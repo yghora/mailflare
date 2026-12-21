@@ -9,6 +9,7 @@ import { agentSystemPrompt, getAgentModel } from "./model";
 import { agentProviderErrorMessage } from "./errors";
 import { getAgentEnabled } from "./provider";
 import { recordAiUsage } from "@/lib/ai/usage";
+import { assertAiBudgetAvailable } from "@/lib/ai/budget";
 import { fileTools } from "./file-tools";
 import { chatFilesNote } from "./file-utils";
 import { docsTools } from "./docs-tool";
@@ -23,8 +24,24 @@ import type { McpTemporaryServer } from "./mcp/types";
 import type { AgentChatFile, AgentToolContext } from "./types";
 import { normalizeTimeZone } from "@/lib/time/utils";
 
-/** Room for a table of emails; ordinary replies stay short because the prompt asks for it. */
-const MAX_OUTPUT_TOKENS = 8_000;
+/** Keep replies concise and cap token spend per step. */
+const MAX_OUTPUT_TOKENS = 2_048;
+/** Total character budget for loaded conversation history passed into each LLM turn. */
+const MAX_HISTORY_CHARS = 20_000;
+
+function trimHistoryToBudget(rows: Array<{ role: string; content: string }>, maxChars = MAX_HISTORY_CHARS): Array<{ role: "user" | "assistant"; content: string }> {
+	const kept: Array<{ role: "user" | "assistant"; content: string }> = [];
+	let remaining = maxChars;
+	// `rows` arrives newest-first from the query; walk newest-first so recent turns always win.
+	for (const row of rows) {
+		if (row.role !== "user" && row.role !== "assistant") continue;
+		if (remaining <= 0) break;
+		const content = row.content.length <= remaining ? row.content : row.content.slice(-remaining);
+		kept.push({ role: row.role, content });
+		remaining -= content.length;
+	}
+	return kept.reverse();
+}
 
 export async function getAgentConversation(context: AgentToolContext, conversationId: string) {
 	const db = getDb(context.env);
@@ -62,6 +79,7 @@ export async function createAgentChatStream(context: AgentToolContext, text: str
 	const [settings] = await db.select().from(mailboxAgentSettings).where(eq(mailboxAgentSettings.mailboxId, context.mailboxId)).limit(1);
 	const selection = await getAgentModel(context.env, settings?.modelId);
 	if (!selection) throw new Error("AI provider is not configured");
+	await assertAiBudgetAvailable(context.env, context.user.id);
 	// Ignored unless it is in this mailbox and visible to the user, matching get_email.
 	const [current] = currentMessageId ? await db.select({ id: messages.id, status: messages.status, userId: messages.userId, privateDraft: messages.privateDraft }).from(messages).where(and(eq(messages.id, currentMessageId), eq(messages.mailboxId, context.mailboxId))).limit(1) : [];
 	const openEmailId = current && !isOthersDraft(current, context.user.id) ? current.id : null;
@@ -82,7 +100,7 @@ export async function createAgentChatStream(context: AgentToolContext, text: str
 	const answered = await db.select({ content: agentChatMessages.content }).from(agentChatMessages).where(and(eq(agentChatMessages.conversationId, conversation.id), eq(agentChatMessages.toolName, "mcp_call_tool"))).orderBy(desc(agentChatMessages.createdAt)).limit(5);
 	const outcomes = mcpOutcomes(answered.map((row) => row.content), MAX_RESULT_CHARS);
 	const mcpNote = resume ? null : mcpMessageNote(mcpServers, text);
-	const prompt = history.reverse().filter((row) => row.role === "user" || row.role === "assistant").map((row) => ({ role: row.role as "user" | "assistant", content: row.content }));
+	const prompt = trimHistoryToBudget(history);
 	// Notes about this turn go with the latest message and are never stored.
 	const filesNote = chatFilesNote(files);
 	const notes = [
@@ -93,7 +111,7 @@ export async function createAgentChatStream(context: AgentToolContext, text: str
 	prompt.push({ role: "user", content: [resume ? "(The user answered the MCP approval. Continue the earlier request using the outcome below. Do not repeat a declined call.)" : text, ...notes].join("\n\n") });
 	// Email, Calendar, Contacts and any other plugin bring their own tools; only those that are on are listed.
 	const appTools = await assistantPluginTools(context.env, { ...context, openEmailId } as never);
-	const result = streamText({ model: selection.model, system: agentSystemPrompt(settings?.instructions ?? "", timeZone) + mcpSystemPrompt(mcpServers), messages: prompt, tools: { ...appTools, ...docsTools(), ...pluginTools(context), ...(files.length ? fileTools(files) : {}), ...(mcpServers.length ? mcpTools(context, mcpServers) : {}) }, stopWhen: stepCountIs(7), maxOutputTokens: MAX_OUTPUT_TOKENS, abortSignal: signal, onStepFinish: async ({ usage }) => { await recordAiUsage({ env: context.env, details: selection, usage, source: "chat" }); } });
+	const result = streamText({ model: selection.model, system: agentSystemPrompt(settings?.instructions ?? "", timeZone) + mcpSystemPrompt(mcpServers), messages: prompt, tools: { ...appTools, ...docsTools(), ...pluginTools(context), ...(files.length ? fileTools(files) : {}), ...(mcpServers.length ? mcpTools(context, mcpServers) : {}) }, stopWhen: stepCountIs(7), maxOutputTokens: MAX_OUTPUT_TOKENS, abortSignal: signal, onStepFinish: async ({ usage }) => { await recordAiUsage({ env: context.env, details: selection, usage, source: "chat", userId: context.user.id }); } });
 	const encoder = new TextEncoder();
 	const id = conversation.id;
 	const stream = new ReadableStream<Uint8Array>({

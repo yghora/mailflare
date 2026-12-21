@@ -13,7 +13,13 @@ export function resolveAgentBaseUrl(preset: AgentProviderPreset, customUrl: stri
 	return url.toString().replace(/\/$/, "");
 }
 
+export function isAgentEnabledByEnv(env: Partial<CloudflareEnv>): boolean {
+	if (env.AGENT_ENABLED === undefined) return process.env.NODE_ENV !== "production";
+	return env.AGENT_ENABLED.trim().toLowerCase() === "true";
+}
+
 export async function getAgentEnabled(env: CloudflareEnv): Promise<boolean> {
+	if (!isAgentEnabledByEnv(env)) return false;
 	const [saved] = await getDb(env).select({ enabled: appSettings.agentEnabled }).from(appSettings).where(eq(appSettings.id, AGENT_SETTINGS_ID)).limit(1);
 	return saved?.enabled ?? true;
 }

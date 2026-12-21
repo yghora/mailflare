@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
+import { RequestBodyTooLargeError } from "@/lib/http/errors";
+import { readFormDataBody } from "@/lib/http/request";
 import { getAvatarImageResponse, getOptimizedAvatarFiles, storeAvatarImages } from "@/lib/avatar-images";
 import { avatarKeyFor } from "@/app/api/profile/avatar/utils";
 import type { AccountRouteParams } from "../types";
@@ -23,7 +25,13 @@ export async function POST(request: Request, { params }: AccountRouteParams) {
 	const { access, account } = await getManagedAccount(request, id);
 	if (access.error) return access.error;
 	if (!account) return NextResponse.json({ error: "Account not found" }, { status: 404 });
-	const form = await request.formData();
+	let form: FormData;
+	try {
+		form = await readFormDataBody(request, 8 * 1024 * 1024);
+	} catch (error) {
+		const status = error instanceof RequestBodyTooLargeError ? 413 : 400;
+		return NextResponse.json({ error: status === 413 ? "Avatar upload is too large" : "Expected multipart form data" }, { status });
+	}
 	const images = getOptimizedAvatarFiles(form);
 	if (!images) return NextResponse.json({ error: "A resized WebP image and preview are required" }, { status: 400 });
 	const key = avatarKeyFor(account.id);

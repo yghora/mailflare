@@ -4,10 +4,11 @@ import { newId } from "@/lib/ids";
 import { calculateAgentCostUsdMicros } from "@/lib/agent/pricing";
 import type { RecordAiUsageInput } from "./usage-types";
 
-export async function recordAiUsage({ env, details, usage, source }: RecordAiUsageInput) {
+export async function recordAiUsage({ env, details, usage, source, userId }: RecordAiUsageInput) {
 	try {
 		await getDb(env).insert(aiUsage).values({
 			id: newId("usage"),
+			userId: userId ?? null,
 			provider: details.provider,
 			model: details.modelId,
 			source,

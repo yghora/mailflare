@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/cloudflare";
+import { getDb } from "@/db";
 import { authenticateApiKey, requireScope } from "@/lib/api/auth";
+import { checkUserStorageForAdditionalBytes } from "@/lib/storage/quota";
 import { sendEmailSchema } from "@/lib/validators";
 import { sendEmail } from "@/lib/email/send";
 import { SuppressedRecipientError, suppressedRecipientBody } from "@/lib/deliverability/suppression-utils";
@@ -33,16 +35,27 @@ export async function POST(request: Request) {
 
 	try {
 		const { attachments, ...fields } = parsed.data;
+		const decodedAttachments = attachments?.map((attachment) => ({
+			filename: attachment.filename,
+			type: attachment.type,
+			content: decodeBase64Content(attachment.contentBase64),
+			disposition: "attachment" as const,
+		}));
+		if (decodedAttachments?.length) {
+			const attachmentBytes = decodedAttachments.reduce((sum, item) => sum + item.content.byteLength, 0);
+			const quotaCheck = await checkUserStorageForAdditionalBytes(getDb(env), auth.userId, attachmentBytes);
+			if (!quotaCheck.allowed) {
+				return NextResponse.json(
+					{ error: "Storage quota exceeded. Free up space before sending emails with attachments." },
+					{ status: 413 },
+				);
+			}
+		}
 		const result = await sendEmail(env, {
 			userId: auth.userId,
 			...fields,
 			publicOrigin: new URL(request.url).origin,
-			attachments: attachments?.map((attachment) => ({
-				filename: attachment.filename,
-				type: attachment.type,
-				content: decodeBase64Content(attachment.contentBase64),
-				disposition: "attachment",
-			})),
+			attachments: decodedAttachments,
 		});
 		return NextResponse.json(result);
 	} catch (err) {

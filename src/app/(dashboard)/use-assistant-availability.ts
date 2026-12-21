@@ -20,6 +20,13 @@ export function useAssistantAvailability() {
 			lastCheckedAt = Date.now();
 			try {
 				const response = await authFetch("/api/agent/availability", { redirectOnUnauthorized: false });
+				if (response.status === 403 || response.status === 503) {
+					if (active) {
+						setEnabled(false);
+						saveAssistantAvailability(false);
+					}
+					return;
+				}
 				if (!response.ok) {
 					lastCheckedAt = 0;
 					return;

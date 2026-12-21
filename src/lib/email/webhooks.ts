@@ -230,10 +230,32 @@ export async function sendTestDelivery(
 	return { deliveryId: delivery.id, status };
 }
 
+const MAX_RESPONSE_READ_BYTES = 4 * 1024;
+
 async function readResponseSnippet(res: Response): Promise<string> {
 	try {
-		const text = await res.text();
-		return text.trim().slice(0, MAX_RESPONSE_SNIPPET);
+		if (!res.body) return "";
+		const reader = res.body.getReader();
+		const chunks: Uint8Array[] = [];
+		let total = 0;
+		try {
+			while (total < MAX_RESPONSE_READ_BYTES) {
+				const { value, done } = await reader.read();
+				if (done || !value) break;
+				const remaining = MAX_RESPONSE_READ_BYTES - total;
+				chunks.push(value.byteLength > remaining ? value.subarray(0, remaining) : value);
+				total += Math.min(value.byteLength, remaining);
+			}
+		} finally {
+			await reader.cancel().catch(() => undefined);
+		}
+		const combined = new Uint8Array(total);
+		let offset = 0;
+		for (const chunk of chunks) {
+			combined.set(chunk, offset);
+			offset += chunk.byteLength;
+		}
+		return new TextDecoder().decode(combined).trim().slice(0, MAX_RESPONSE_SNIPPET);
 	} catch {
 		return "";
 	}

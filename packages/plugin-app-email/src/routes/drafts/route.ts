@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
 import { getDb } from "@mailflare/plugin-sdk/host/db";
-import { messages } from "@mailflare/plugin-sdk/host/db/schema";
+import { messageAttachments, messages } from "@mailflare/plugin-sdk/host/db/schema";
 import { requireUser } from "@mailflare/plugin-sdk/host/lib/auth/cookies";
+import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import { newId } from "@mailflare/plugin-sdk/host/lib/ids";
 import { buildSnippet } from "@mailflare/plugin-sdk/host/lib/email/parse";
 import { readJsonBody } from "@mailflare/plugin-sdk/host/lib/http/request";
@@ -72,6 +73,20 @@ async function postHandler(request: Request) {
 	const draftId = newId("msg");
 	const text = input.text ?? "";
 	const html = input.html ?? "";
+
+	if (forwardSourceId) {
+		const sourceAttachments = await db
+			.select({ size: messageAttachments.size })
+			.from(messageAttachments)
+			.where(eq(messageAttachments.messageId, forwardSourceId));
+		const forwardBytes = sourceAttachments.reduce((sum, item) => sum + (item.size ?? 0), 0);
+		if (forwardBytes > 0) {
+			const quotaCheck = await checkUserStorageForAdditionalBytes(db, user.id, forwardBytes);
+			if (!quotaCheck.allowed) {
+				return NextResponse.json({ error: "Storage quota exceeded. Free up space before forwarding attachments." }, { status: 413 });
+			}
+		}
+	}
 
 	await db.insert(messages).values({
 		id: draftId,

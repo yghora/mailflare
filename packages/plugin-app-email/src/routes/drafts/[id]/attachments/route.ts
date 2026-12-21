@@ -10,6 +10,7 @@ import { getOutboundAttachmentMaxMb } from "@mailflare/plugin-sdk/host/lib/email
 import { readFormDataBody } from "@mailflare/plugin-sdk/host/lib/http/request";
 import { RequestBodyTooLargeError } from "@mailflare/plugin-sdk/host/lib/http/errors";
 import { resolveUploadedRequest } from "@mailflare/plugin-sdk/host/lib/uploads/direct";
+import { checkUserStorageForAdditionalBytes } from "@mailflare/plugin-sdk/host/lib/storage/quota";
 import { userOwnsDraft } from "../../utils";
 import type { DraftAttachmentUploadParams } from "./types";
 import { appGate } from "@mailflare/plugin-sdk/host/lib/apps/gate";
@@ -34,6 +35,11 @@ async function postHandler(request: Request, { params }: DraftAttachmentUploadPa
 	if (!files.length) return Response.json({ error: "No attachments provided" }, { status: 400 });
 	const existing = await listMessageAttachments(env, id);
 	if (existing.length + files.length > MAX_ATTACHMENT_COUNT || outgoingSizeError([...existing, ...files].map((file) => file.size), maxMb)) return Response.json({ error: "Draft attachments exceed the allowed count or outgoing size limit" }, { status: 400 });
+	const additionalBytes = files.reduce((sum, file) => sum + file.size, 0);
+	const quotaCheck = await checkUserStorageForAdditionalBytes(db, user.id, additionalBytes);
+	if (!quotaCheck.allowed) {
+		return Response.json({ error: "Storage quota exceeded. Free up space before adding more attachments." }, { status: 413 });
+	}
 	try {
 		const attachments = await storeMessageAttachments(env, id, await Promise.all(files.map(async (file) => ({ filename: file.name, type: file.type || "application/octet-stream", content: await file.arrayBuffer(), disposition: "attachment" as const }))), { validate: false });
 		await db.update(agentDraftMetadata).set({ revision: sql`${agentDraftMetadata.revision} + 1`, humanEditedAt: new Date() }).where(eq(agentDraftMetadata.draftId, id));

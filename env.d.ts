@@ -58,6 +58,8 @@ interface CloudflareEnv {
 	/** "off" disables the RDAP domain-age check in spam analysis. */
 	SPAM_DOMAIN_AGE_CHECK?: string;
 	AGENT_RATE_LIMIT?: RateLimit;
+	/** Authenticated JMAP API / upload / download / eventsource requests per user (300 per minute). */
+	JMAP_RATE_LIMIT?: RateLimit;
 	/**
 	 * Backblaze B2 storage. When all four are set, B2 replaces the R2 binding for raw mail, attachments, Drive,
 	 * avatars, branding and backups. B2_ENDPOINT is the S3-compatible host, e.g. s3.us-west-004.backblazeb2.com.
@@ -120,4 +122,12 @@ interface CloudflareEnv {
 	OUTBOUND_MAX_SCHEDULE_DAYS?: string;
 	/** Max concurrent queued scheduled emails per user (default: 50). */
 	OUTBOUND_MAX_SCHEDULED_JOBS?: string;
+	/** Master kill-switch for all /api/agent/* endpoints and background agent jobs ("true" to enable). */
+	AGENT_ENABLED?: string;
+	/** Max daily AI spend in USD per user (default: 0.50). */
+	AI_DAILY_BUDGET_USD_USER?: string;
+	/** Max monthly AI spend in USD per user (default: 5.00). */
+	AI_MONTHLY_BUDGET_USD_USER?: string;
+	/** Max daily AI spend in USD across the entire installation (default: 5.00). */
+	AI_DAILY_BUDGET_USD_GLOBAL?: string;
 }

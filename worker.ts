@@ -60,6 +60,17 @@ export default {
 		if (isDavPath(requestUrl.pathname)) {
 			return (await handleDavRequest(request, withDatabase(withStorage(rawEnv)))) ?? new Response("Not found", { status: 404 });
 		}
+		// Global AI kill-switch: when AGENT_ENABLED !== "true", block every /api/agent/* endpoint at the edge
+		// (keeping GET /api/agent/availability returning { enabled: false } so the UI hides AI buttons cleanly).
+		if (
+			rawEnv.AGENT_ENABLED?.trim().toLowerCase() !== "true" &&
+			(requestUrl.pathname === "/api/agent" || requestUrl.pathname.startsWith("/api/agent/"))
+		) {
+			if (requestUrl.pathname === "/api/agent/availability" && request.method === "GET") {
+				return Response.json({ enabled: false }, { status: 200, headers: { "Cache-Control": "no-store" } });
+			}
+			return Response.json({ error: "AI assistant is disabled" }, { status: 403, headers: { "Cache-Control": "no-store" } });
+		}
 		// Reads go through a D1 session anchored at the client's bookmark cookie so D1 can serve
 		// them from read replicas; email/queue/scheduled below keep primary reads on purpose.
 		// The policy answer stays cookie free, so it opens no read session (which would add a bookmark cookie).
@@ -110,7 +121,9 @@ export default {
 				if (isInboundQueueMessage(msg.body)) {
 					await processInboundMessage(env, msg.body, { reportBudget });
 				} else if (typeof msg.body === "object" && msg.body !== null && (msg.body as { kind?: unknown }).kind === "agent.draft" && typeof (msg.body as { jobId?: unknown }).jobId === "string") {
-					await processAgentDraftJob(env, (msg.body as { jobId: string }).jobId);
+					if (rawEnv.AGENT_ENABLED?.trim().toLowerCase() === "true") {
+						await processAgentDraftJob(env, (msg.body as { jobId: string }).jobId);
+					}
 				} else if (isWebhookRetryMessage(msg.body)) {
 					await processWebhookRetry(env, msg.body as WebhookRetryMessage);
 				} else if (isImportJobMessage(msg.body)) {

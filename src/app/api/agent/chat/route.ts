@@ -6,6 +6,8 @@ import { allowAgentRequest } from "@/lib/agent/rate-limit";
 import { readJsonBody } from "@/lib/http/request";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { agentProviderErrorMessage } from "@/lib/agent/errors";
+import { AiBudgetExceededError } from "@/lib/ai/budget";
+import { isAgentEnabledByEnv } from "@/lib/agent/provider";
 import { getRequestTimeZone } from "@/lib/time/utils";
 import { temporaryMcpServersSchema } from "@/lib/agent/mcp/schema";
 import { chatFilesSchema } from "@/lib/agent/file-tools";
@@ -14,6 +16,7 @@ const schema = z.object({ mailboxId: z.string().min(1), conversationId: z.string
 
 export async function POST(request: Request) {
 	const env = getEnv();
+	if (!isAgentEnabledByEnv(env)) return Response.json({ error: "AI assistant is disabled" }, { status: 403 });
 	const user = await getCurrentUser(env, request);
 	if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
 	if (!hasValidSessionMutationOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
@@ -25,6 +28,9 @@ export async function POST(request: Request) {
 		const { conversationId, stream } = await createAgentChatStream({ env, user, mailboxId: parsed.data.mailboxId, origin: "chat" }, parsed.data.text, parsed.data.conversationId ?? undefined, request.signal, getRequestTimeZone(request, user.timeZone), parsed.data.currentMessageId ?? undefined, parsed.data.mcpServers, parsed.data.resume, parsed.data.files);
 		return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store", "X-Conversation-Id": conversationId } });
 	} catch (error) {
+		if (error instanceof AiBudgetExceededError) {
+			return Response.json({ error: error.message }, { status: 429 });
+		}
 		return Response.json({ error: agentProviderErrorMessage(error) }, { status: 400 });
 	}
 }

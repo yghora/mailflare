@@ -9,6 +9,7 @@ import { getImportMessageUserId } from "@/lib/import/destination";
 import { createFileImportJob } from "@/lib/import/jobs";
 import { importMessagesToMailbox } from "@/lib/import/service";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
+import { checkUserStorageForAdditionalBytes } from "@/lib/storage/quota";
 import { resolveUploadedRequest } from "@/lib/uploads/direct";
 import { MAX_IMPORT_REQUEST_SIZE, parseImportForm } from "./utils";
 
@@ -43,9 +44,21 @@ export async function POST(request: Request) {
 		}
 	}
 
+	const targetUserId = getImportMessageUserId(input.destination, user.id, access.mailbox.userId);
+	const estimatedBytes = input.messages.reduce((sum, item) => {
+		const raw = item.raw as unknown;
+		if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) return sum + raw.byteLength;
+		if (typeof raw === "string") return sum + raw.length;
+		return sum;
+	}, 0);
+	const quotaCheck = await checkUserStorageForAdditionalBytes(db, targetUserId, estimatedBytes);
+	if (!quotaCheck.allowed) {
+		return NextResponse.json({ error: "Storage quota exceeded. Free up space before importing messages." }, { status: 413 });
+	}
+
 	if (!input.background) {
 		const result = await importMessagesToMailbox(env, {
-			userId: getImportMessageUserId(input.destination, user.id, access.mailbox.userId),
+			userId: targetUserId,
 			mailboxId: access.mailbox.id,
 			destination: input.destination,
 			messages: input.messages,
