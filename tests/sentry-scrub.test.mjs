@@ -27,6 +27,17 @@ test("Sentry beforeSend strips cookies, request data, sensitive headers, query t
 			totpSecret: "JBSWY3DPEHPK3PXP",
 			safeFlag: true,
 		},
+		contexts: {
+			response: {
+				status_code: 500,
+				data: "{\"body\":\"conteudo privado\"}",
+				cookies: { ep_session: "sess-secret" },
+				headers: {
+					"Set-Cookie": "ep_session=new; HttpOnly",
+					"Content-Type": "application/json",
+				},
+			},
+		},
 		breadcrumbs: [
 			{ category: "ui.input", message: "input#subject", data: { value: "Assunto secreto" } },
 			{ category: "fetch", data: { url: "https://overmail.overmidia.com/api/reset?token=abc&ok=1", request_body: "{\"password\":\"123\"}" } },
@@ -45,6 +56,10 @@ test("Sentry beforeSend strips cookies, request data, sensitive headers, query t
 	assert.equal(scrubbed.extra.htmlBody, "[Filtered]");
 	assert.equal(scrubbed.extra.totpSecret, "[Filtered]");
 	assert.equal(scrubbed.extra.safeFlag, true);
+	assert.equal(scrubbed.contexts.response.status_code, 500);
+	assert.equal("data" in scrubbed.contexts.response, false);
+	assert.equal("cookies" in scrubbed.contexts.response, false);
+	assert.deepEqual(scrubbed.contexts.response.headers, { "Content-Type": "application/json" });
 
 	// ui.input breadcrumb dropped completely; fetch breadcrumb stripped of body & query token; ui.click value masked
 	assert.equal(scrubbed.breadcrumbs.length, 2);

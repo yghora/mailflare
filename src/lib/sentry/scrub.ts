@@ -160,7 +160,24 @@ export function sanitizeSentryEvent<T extends MinimalEvent>(event: T): T {
 	}
 
 	if (next.contexts && typeof next.contexts === "object") {
-		next.contexts = scrubRecord(next.contexts) as Record<string, unknown>;
+		const contexts = scrubRecord(next.contexts) as Record<string, unknown>;
+		// HttpClient integration attaches response context for failed 5xx requests: strip cookies, body data, and sensitive headers.
+		if (contexts.response && typeof contexts.response === "object" && !Array.isArray(contexts.response)) {
+			const resp = { ...(contexts.response as Record<string, unknown>) };
+			delete resp.data;
+			delete resp.cookies;
+			if (resp.headers && typeof resp.headers === "object" && !Array.isArray(resp.headers)) {
+				const safeRespHeaders: Record<string, unknown> = {};
+				for (const [k, v] of Object.entries(resp.headers as Record<string, unknown>)) {
+					if (!SENSITIVE_HEADER_KEYS.has(k.toLowerCase())) {
+						safeRespHeaders[k] = v;
+					}
+				}
+				resp.headers = safeRespHeaders;
+			}
+			contexts.response = resp;
+		}
+		next.contexts = contexts;
 	}
 
 	return next;

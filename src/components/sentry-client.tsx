@@ -28,13 +28,18 @@ function ensureSentryInitialized(dsnProp?: string): void {
 		tracesSampleRate: 0,
 		replaysSessionSampleRate: 0,
 		replaysOnErrorSampleRate: 0,
-		integrations: (defaults) =>
-			defaults.filter(
+		integrations: (defaults) => [
+			...defaults.filter(
 				(integration) =>
 					integration.name !== "BrowserTracing" &&
 					integration.name !== "Replay" &&
 					integration.name !== "ReplayCanvas",
 			),
+			Sentry.httpClientIntegration({
+				failedRequestStatusCodes: [[500, 599]],
+				failedRequestTargets: [/^\/api\//, /^https:\/\/overmail\.overmidia\.com\/api\//],
+			}),
+		],
 		beforeBreadcrumb(breadcrumb) {
 			return sanitizeSentryBreadcrumb(breadcrumb);
 		},
